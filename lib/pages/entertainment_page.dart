@@ -63,7 +63,6 @@ class _EntertainmentPageState extends State<EntertainmentPage> {
     final titleCtl = TextEditingController(text: existing?.title ?? '');
     final creatorCtl = TextEditingController(text: existing?.creator ?? '');
     final tagsCtl = TextEditingController(text: existing?.tags ?? '');
-    final progressCtl = TextEditingController(text: existing?.progress ?? '');
     final momentCtl = TextEditingController(text: existing?.memorableMoment ?? '');
     final insightCtl = TextEditingController(text: existing?.personalInsight ?? '');
     double rating = existing?.rating ?? 3.0;
@@ -96,7 +95,7 @@ class _EntertainmentPageState extends State<EntertainmentPage> {
           }
 
           return AlertDialog(
-            title: Text(existing == null ? '记录娱乐/音乐' : '编辑记录'),
+            title: Text(existing == null ? '记录${_labelOf(mediaType)}' : '编辑记录'),
             content: SizedBox(
               width: double.maxFinite,
               child: SingleChildScrollView(
@@ -262,10 +261,6 @@ class _EntertainmentPageState extends State<EntertainmentPage> {
                     ),
                     const SizedBox(height: 8),
 
-                    // ── 进度 ──
-                    _buildProgressPicker(mediaType, progressCtl, setS),
-                    const SizedBox(height: 10),
-
                     // ── 体验后心情 ──
                     const Text('体验后心情', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     const SizedBox(height: 4),
@@ -325,7 +320,6 @@ class _EntertainmentPageState extends State<EntertainmentPage> {
                     timestamp: existing?.timestamp ?? DateTime.now().millisecondsSinceEpoch,
                     imageUrl: imageUrl,
                     status: status,
-                    progress: progressCtl.text.trim().isEmpty ? null : progressCtl.text.trim(),
                     moodAfter: moodAfter,
                     memorableMoment: momentCtl.text.trim().isEmpty ? null : momentCtl.text.trim(),
                     personalInsight: insightCtl.text.trim().isEmpty ? null : insightCtl.text.trim(),
@@ -573,15 +567,6 @@ class _EntertainmentPageState extends State<EntertainmentPage> {
               child: Row(children: [
                 const Text('状态  ', style: TextStyle(fontSize: 12, color: Colors.grey)),
                 Text(statusText, style: const TextStyle(fontSize: 13)),
-              ]),
-            ),
-          // 进度
-          if (e.progress != null && e.progress!.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Row(children: [
-                const Text('进度  ', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                Text(e.progress!, style: const TextStyle(fontSize: 13)),
               ]),
             ),
           // 体验后心情

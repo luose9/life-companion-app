@@ -1,0 +1,41 @@
+name: Render Mermaid Diagrams
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - 'docs/diagrams/**'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install mermaid-cli and puppeteer (compatible)
+        run: |
+          npm install -g @mermaid-js/mermaid-cli@9.0.0 puppeteer@19.7.5
+
+      - name: Render diagrams
+        working-directory: docs/diagrams
+        run: |
+          for f in *.mmd; do
+            echo "Rendering $f"
+            mmdc -i "$f" -o "${f%.mmd}.png" || exit 1
+          done
+
+      - name: Commit rendered images
+        uses: EndBug/add-and-commit@v9
+        with:
+          author_name: mermaid-bot
+          author_email: actions@users.noreply.github.com
+          message: "chore(diagrams): render mermaid PNGs"
+          add: 'docs/diagrams/*.png'
+          push: true

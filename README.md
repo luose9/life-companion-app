@@ -80,3 +80,109 @@ lib/
 ## 📄 License
 
 本项目仅供个人使用和学习参考。
+
+## **流程图与 ER 图**
+
+**启动流程（简要）**
+
+```mermaid
+flowchart LR
+	A[main()] --> B[WidgetsFlutterBinding.ensureInitialized()]
+	B --> C[initNotificationPlugin()]
+	C --> D[DraftService.init()]
+	D --> E[FocusSessionManager.recoverInterruptedSession()]
+	E --> F{has active session?}
+	F -- Yes --> G[Restore session state from SharedPreferences]
+	G --> H[FocusNotificationService.start(goalTitle) - show ongoing notification]
+	H --> I[Start ticker & mark session active]
+	F -- No --> J[No interrupted session]
+	J --> K[runApp(AppLockGuard(MyApp))]
+	I --> K
+```
+
+**专注会话生命周期（简要）**
+
+```mermaid
+flowchart LR
+	S([Start]) --> Create[Create / Resume Focus Session]
+	Create --> StartTimer[Start Timer]
+	StartTimer --> Running[Running]
+	Running --> Pause[Pause]
+	Pause --> Resume[Resume]
+	Resume --> Running
+	Running --> Stop[Stop / Complete]
+	Stop --> Persist[Persist FocusSession to DB via FocusSessionDao]
+	Persist --> Done([Done])
+```
+
+**数据库 ER 图（核心实体与关系）**
+
+```mermaid
+erDiagram
+		GOAL {
+			int id PK
+			string title
+			string level
+			int parent_id FK
+			int priority
+			int progress
+			string status
+		}
+		TASK_ITEM {
+			int id PK
+			int goal_id FK
+			string title
+			int done
+			int due_date
+		}
+		FOCUS_SESSION {
+			int id PK
+			int goal_id FK
+			string label
+			int start_time
+			int end_time
+			int duration_seconds
+		}
+		SCHEDULE {
+			int id PK
+			int goal_id FK
+			string title
+			int start_time
+			int end_time
+		}
+		CHECKIN_RECORD {
+			int id PK
+			int goal_id FK
+			int timestamp
+			string note
+		}
+		PERSON {
+			int id PK
+			string name
+		}
+		RELATIONSHIP_MOMENT {
+			int id PK
+			int person_id FK
+			string content
+			int timestamp
+		}
+		MILESTONE {
+			int id PK
+			string title
+			string category
+			int event_date
+		}
+
+		GOAL ||--o{ TASK_ITEM : has
+		GOAL ||--o{ FOCUS_SESSION : has
+		GOAL ||--o{ SCHEDULE : has
+		GOAL ||--o{ CHECKIN_RECORD : has
+		PERSON ||--o{ RELATIONSHIP_MOMENT : has
+
+		MILESTONE ||--o{ GOAL : relates_to
+
+		%% 其它模型（Workout/Transaction/Mood/BodyRecord/Gratitude/...）
+		%% 也均为独立实体，可根据需要扩展到上图
+```
+
+> 说明：ER 图为核心实体的简化视图（便于理解关系）。若需要更完整字段或额外关系（如索引、约束、联合表），我可以把 ERD 扩展为更详细版本并导出为 PNG/SVG。

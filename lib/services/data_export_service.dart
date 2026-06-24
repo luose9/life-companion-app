@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:life_companion_app/data/db_provider.dart';
@@ -29,8 +28,8 @@ class DataExportService {
     'app_lock_enabled', 'screenshot_enabled', 'first_launch_done',
   ];
 
-  /// 导出所有表数据为 JSON，通过系统分享面板发送
-  static Future<void> exportAllAsJson() async {
+  /// 导出所有表数据为 JSON，保存到用户选择的位置
+  static Future<String> exportAllAsJson() async {
     final db = await DBProvider.db.database;
     final tables = [
       'goals', 'tasks', 'moods', 'schedules',
@@ -51,26 +50,18 @@ class DataExportService {
     }
 
     final jsonStr = const JsonEncoder.withIndent('  ').convert(exportData);
-    final dir = await getTemporaryDirectory();
     final now = DateTime.now();
     final filename =
         'life_companion_${now.year}${_p(now.month)}${_p(now.day)}.json';
-    final file = File('${dir.path}/$filename');
-    await file.writeAsString(jsonStr, encoding: utf8);
-
-    await Share.shareXFiles(
-      [XFile(file.path, mimeType: 'application/json')],
-      subject: 'Life Companion 数据备份',
-      text: '导出时间：${now.year}-${_p(now.month)}-${_p(now.day)}',
-    );
+    return _saveToUserDir(filename, jsonStr);
   }
 
   // ══════════════════════════════════════════════════════════
   //  完整备份：所有表 + 用户设置
   // ══════════════════════════════════════════════════════════
 
-  /// 导出全量备份（所有数据库表 + SharedPreferences 设置）
-  static Future<void> exportFullBackup() async {
+  /// 导出全量备份（所有数据库表 + SharedPreferences 设置），保存到用户选择的位置
+  static Future<String> exportFullBackup() async {
     final db = await DBProvider.db.database;
     final prefs = await SharedPreferences.getInstance();
 
@@ -90,6 +81,25 @@ class DataExportService {
       }
     }
 
+    // 导出 hobby_works 时附带文件内容（base64）
+    try {
+      final works = (backup['hobby_works'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+      final worksWithData = <Map<String, dynamic>>[];
+      for (final w in works) {
+        final path = w['image_path'] as String?;
+        final enriched = Map<String, dynamic>.from(w);
+        if (path != null) {
+          final file = File(path);
+          if (await file.exists()) {
+            final bytes = await file.readAsBytes();
+            enriched['_file_data_b64'] = base64Encode(bytes);
+          }
+        }
+        worksWithData.add(enriched);
+      }
+      backup['hobby_works'] = worksWithData;
+    } catch (_) {}
+
     // 导出用户设置
     final settings = <String, dynamic>{};
     for (final key in _prefKeys) {
@@ -99,18 +109,32 @@ class DataExportService {
     backup['_settings'] = settings;
 
     final jsonStr = const JsonEncoder.withIndent('  ').convert(backup);
-    final dir = await getTemporaryDirectory();
     final now = DateTime.now();
     final filename =
         'life_companion_full_${now.year}${_p(now.month)}${_p(now.day)}_${_p(now.hour)}${_p(now.minute)}.json';
-    final file = File('${dir.path}/$filename');
-    await file.writeAsString(jsonStr, encoding: utf8);
+    return _saveToUserDir(filename, jsonStr);
+  }
 
-    await Share.shareXFiles(
-      [XFile(file.path, mimeType: 'application/json')],
-      subject: 'Life Companion 完整备份',
-      text: '完整备份 · ${now.year}-${_p(now.month)}-${_p(now.day)} ${_p(now.hour)}:${_p(now.minute)}',
+  /// 弹出目录选择器，将文件写入用户指定位置，返回结果描述
+  static Future<String> _saveToUserDir(String filename, String content) async {
+    // 先把内容写入临时文件
+    final dir = await getTemporaryDirectory();
+    final tmpFile = File('${dir.path}/$filename');
+    await tmpFile.writeAsString(content, encoding: utf8);
+
+    // 让用户选择保存位置
+    final savePath = await FilePicker.platform.saveFile(
+      dialogTitle: '选择保存位置',
+      fileName: filename,
+      type: FileType.custom,
+      allowedExtensions: ['json'],
     );
+
+    if (savePath == null) return '已取消';
+
+    final dest = File(savePath);
+    await dest.writeAsString(content, encoding: utf8);
+    return '已保存到：$savePath';
   }
 
   // ══════════════════════════════════════════════════════════

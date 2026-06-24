@@ -3,6 +3,8 @@ import 'package:life_companion_app/data/schedule_dao.dart';
 import 'package:life_companion_app/models/schedule.dart';
 import 'package:life_companion_app/services/notification_service.dart';
 import 'package:life_companion_app/main.dart';
+import 'package:life_companion_app/services/draft_service.dart';
+import 'package:life_companion_app/services/draft_service.dart';
 
 const int _kScheduleNotifyOffset = 10000;
 
@@ -120,6 +122,44 @@ class _SchedulePageState extends State<SchedulePage> {
     TimeOfDay? endTime = endDt != null
         ? TimeOfDay(hour: endDt.hour, minute: endDt.minute) : null;
 
+    // 草稿恢复（仅新增时）
+    const draftKey = 'schedule_add';
+    final draft = existing == null ? await DraftService.load(draftKey) : null;
+    final hasDraft = draft != null;
+    if (draft != null) {
+      titleCtl.text = draft['title'] ?? '';
+      descCtl.text = draft['desc'] ?? '';
+      remindCtl.text = draft['remind'] ?? '';
+      repeatRule = draft['repeat'] ?? 'none';
+      energy = draft['energy'] ?? 'medium';
+      priority = draft['priority'] ?? 'normal';
+      if (draft['startMs'] != null) {
+        final ms = int.tryParse(draft['startMs']!);
+        if (ms != null) { startDt = DateTime.fromMillisecondsSinceEpoch(ms); startTime = TimeOfDay(hour: startDt!.hour, minute: startDt!.minute); }
+      }
+      if (draft['endMs'] != null) {
+        final ms = int.tryParse(draft['endMs']!);
+        if (ms != null) { endDt = DateTime.fromMillisecondsSinceEpoch(ms); endTime = TimeOfDay(hour: endDt!.hour, minute: endDt!.minute); }
+      }
+    }
+
+    void saveDraft() {
+      if (existing != null) return;
+      DraftService.save(draftKey, {
+        'title': titleCtl.text,
+        'desc': descCtl.text,
+        'remind': remindCtl.text,
+        'repeat': repeatRule,
+        'energy': energy,
+        'priority': priority,
+        if (startDt != null) 'startMs': '${startDt!.millisecondsSinceEpoch}',
+        if (endDt != null) 'endMs': '${endDt!.millisecondsSinceEpoch}',
+      });
+    }
+    titleCtl.addListener(saveDraft);
+    descCtl.addListener(saveDraft);
+    remindCtl.addListener(saveDraft);
+
     if (!mounted) return;
 
     await showDialog(
@@ -144,6 +184,7 @@ class _SchedulePageState extends State<SchedulePage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (hasDraft) DraftService.banner(ctx),
                     // 限制提示
                     if (limitWarning != null)
                       Container(
@@ -173,13 +214,13 @@ class _SchedulePageState extends State<SchedulePage> {
                       Expanded(child: ChoiceChip(
                         label: const Text('⭐ 重要（≤3个/天）', style: TextStyle(fontSize: 12)),
                         selected: priority == 'important',
-                        onSelected: (_) => setS(() => priority = 'important'),
+                        onSelected: (_) => setS(() { priority = 'important'; saveDraft(); }),
                       )),
                       const SizedBox(width: 8),
                       Expanded(child: ChoiceChip(
                         label: const Text('📋 普通（≤5个/天）', style: TextStyle(fontSize: 12)),
                         selected: priority == 'normal',
-                        onSelected: (_) => setS(() => priority = 'normal'),
+                        onSelected: (_) => setS(() { priority = 'normal'; saveDraft(); }),
                       )),
                     ]),
                     const SizedBox(height: 10),
@@ -189,11 +230,11 @@ class _SchedulePageState extends State<SchedulePage> {
                     const Text('高精力任务适合安排在上午', style: TextStyle(fontSize: 11, color: Colors.black54)),
                     const SizedBox(height: 4),
                     Row(children: [
-                      _EnergyChip(label: '🔥 高', value: 'high', selected: energy, onTap: () => setS(() => energy = 'high')),
+                      _EnergyChip(label: '🔥 高', value: 'high', selected: energy, onTap: () => setS(() { energy = 'high'; saveDraft(); })),
                       const SizedBox(width: 6),
-                      _EnergyChip(label: '⚡ 中', value: 'medium', selected: energy, onTap: () => setS(() => energy = 'medium')),
+                      _EnergyChip(label: '⚡ 中', value: 'medium', selected: energy, onTap: () => setS(() { energy = 'medium'; saveDraft(); })),
                       const SizedBox(width: 6),
-                      _EnergyChip(label: '🌿 低', value: 'low', selected: energy, onTap: () => setS(() => energy = 'low')),
+                      _EnergyChip(label: '🌿 低', value: 'low', selected: energy, onTap: () => setS(() { energy = 'low'; saveDraft(); })),
                     ]),
                     const SizedBox(height: 10),
 
@@ -208,6 +249,7 @@ class _SchedulePageState extends State<SchedulePage> {
                         if (d != null) setS(() {
                           startDt = DateTime(d.year, d.month, d.day,
                               startTime?.hour ?? 9, startTime?.minute ?? 0);
+                          saveDraft();
                         });
                       }, child: const Text('选择日期')),
                     ]),
@@ -225,6 +267,7 @@ class _SchedulePageState extends State<SchedulePage> {
                             endTime = null;
                             endDt = null;
                           }
+                          saveDraft();
                         });
                       }, child: const Text('选择')),
                     ]),
@@ -238,6 +281,7 @@ class _SchedulePageState extends State<SchedulePage> {
                             startTime = qt;
                             final base = startDt ?? DateTime.now();
                             startDt = DateTime(base.year, base.month, base.day, qt.hour, qt.minute);
+                            saveDraft();
                           }),
                         ),
                     ]),
@@ -257,6 +301,7 @@ class _SchedulePageState extends State<SchedulePage> {
                             endTime = t;
                             final base = startDt ?? DateTime.now();
                             endDt = DateTime(base.year, base.month, base.day, t.hour, t.minute);
+                            saveDraft();
                           });
                         }
                       }, child: const Text('选择')),
@@ -273,6 +318,7 @@ class _SchedulePageState extends State<SchedulePage> {
                               endTime = qt;
                               final base = startDt ?? DateTime.now();
                               endDt = DateTime(base.year, base.month, base.day, qt.hour, qt.minute);
+                              saveDraft();
                             });
                           },
                         ),
@@ -294,7 +340,7 @@ class _SchedulePageState extends State<SchedulePage> {
                         DropdownMenuItem(value: 'daily', child: Text('每天')),
                         DropdownMenuItem(value: 'weekly', child: Text('每周')),
                       ],
-                      onChanged: (v) { if (v != null) setS(() => repeatRule = v); },
+                      onChanged: (v) { if (v != null) setS(() { repeatRule = v; saveDraft(); }); },
                     ),
                     const SizedBox(height: 10),
 
@@ -365,6 +411,7 @@ class _SchedulePageState extends State<SchedulePage> {
                   if (existing == null) {
                     final newId = await ScheduleDao.insertSchedule(s);
                     s.id = newId;
+                    await DraftService.clear(draftKey);
                   } else {
                     await ScheduleDao.updateSchedule(s);
                   }
@@ -390,6 +437,12 @@ class _SchedulePageState extends State<SchedulePage> {
         },
       ),
     );
+    titleCtl.removeListener(saveDraft);
+    descCtl.removeListener(saveDraft);
+    remindCtl.removeListener(saveDraft);
+    titleCtl.dispose();
+    descCtl.dispose();
+    remindCtl.dispose();
   }
 
   // ── 标记完成 ──

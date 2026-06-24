@@ -3,6 +3,7 @@ import 'package:life_companion_app/data/mood_dao.dart';
 import 'package:life_companion_app/models/mood.dart';
 import 'package:life_companion_app/widgets/charts.dart';
 import 'package:life_companion_app/main.dart';
+import 'package:life_companion_app/services/draft_service.dart';
 
 // ── 基础情绪（P0一键记录） ──
 const List<Map<String, String>> _kQuickMoods = [
@@ -172,14 +173,29 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
 
   // ── 详细记录（身体感受优先流程） ──
   Future<void> _showDetailDialog() async {
-    String? bodyFeeling;
-    String? desire;
-    int selectedIdx = 12; // 默认"说不清"
-    double intensity = 5;
-    String? trigger;
-    final triggerNoteCtl = TextEditingController();
-    final noteCtl = TextEditingController();
-    int step = 0; // 0=身体, 1=想做什么, 2=情绪, 3=详细
+    const draftKey = 'mood_detail';
+    final draft = await DraftService.load(draftKey);
+    final hasDraft = draft != null;
+    String? bodyFeeling = (draft?['bodyFeeling'] != null && (draft?['bodyFeeling'] ?? '').isNotEmpty) ? draft!['bodyFeeling'] : null;
+    String? desire = (draft?['desire'] != null && (draft?['desire'] ?? '').isNotEmpty) ? draft!['desire'] : null;
+    int selectedIdx = int.tryParse(draft?['selectedIdx'] ?? '') ?? 12;
+    double intensity = double.tryParse(draft?['intensity'] ?? '') ?? 5;
+    String? trigger = (draft?['trigger'] != null && draft!['trigger']!.isNotEmpty) ? draft['trigger'] : null;
+    final triggerNoteCtl = TextEditingController(text: draft?['triggerNote'] ?? '');
+    final noteCtl = TextEditingController(text: draft?['note'] ?? '');
+    int step = 0; // 总是从第一步开始
+
+    void saveDraft() => DraftService.save(draftKey, {
+      'bodyFeeling': bodyFeeling ?? '',
+      'desire': desire ?? '',
+      'selectedIdx': '$selectedIdx',
+      'intensity': '$intensity',
+      'trigger': trigger ?? '',
+      'triggerNote': triggerNoteCtl.text,
+      'note': noteCtl.text,
+    });
+    triggerNoteCtl.addListener(saveDraft);
+    noteCtl.addListener(saveDraft);
 
     await showDialog(
       context: context,
@@ -194,6 +210,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (hasDraft && step == 0) DraftService.banner(ctx),
                 const Text('你现在的身体感觉怎么样？',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                 const SizedBox(height: 4),
@@ -202,7 +219,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                 Wrap(spacing: 8, runSpacing: 8, children: _kBodyFeelings.map((bf) {
                   final selected = bodyFeeling == bf['label'];
                   return GestureDetector(
-                    onTap: () => setS(() => bodyFeeling = bf['label']),
+                    onTap: () => setS(() { bodyFeeling = bf['label']; saveDraft(); }),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
@@ -240,7 +257,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                 Wrap(spacing: 8, runSpacing: 8, children: _kDesires.map((d) {
                   final selected = desire == d['label'];
                   return GestureDetector(
-                    onTap: () => setS(() => desire = d['label']),
+                    onTap: () => setS(() { desire = d['label']; saveDraft(); }),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
@@ -281,7 +298,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                   final opt = _kAllMoods[i];
                   final sel = selectedIdx == i;
                   return GestureDetector(
-                    onTap: () => setS(() => selectedIdx = i),
+                    onTap: () => setS(() { selectedIdx = i; saveDraft(); }),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
@@ -304,7 +321,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                     child: Slider(
                       value: intensity,
                       min: 1, max: 10, divisions: 9,
-                      onChanged: (v) => setS(() => intensity = v),
+                      onChanged: (v) => setS(() { intensity = v; saveDraft(); }),
                     ),
                   ),
                   const Text('强烈', style: TextStyle(fontSize: 11)),
@@ -387,7 +404,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                   return ChoiceChip(
                     label: Text(e.value, style: const TextStyle(fontSize: 12)),
                     selected: trigger == e.key,
-                    onSelected: (_) => setS(() => trigger = trigger == e.key ? null : e.key),
+                    onSelected: (_) => setS(() { trigger = trigger == e.key ? null : e.key; saveDraft(); }),
                   );
                 }).toList()),
                 const SizedBox(height: 8),
@@ -429,6 +446,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                     desire: desire,
                   );
                   await MoodDao.insertMood(mood);
+                  await DraftService.clear(draftKey);
                   Navigator.pop(ctx);
                   await _load();
 
@@ -459,6 +477,10 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
         },
       ),
     );
+    triggerNoteCtl.removeListener(saveDraft);
+    noteCtl.removeListener(saveDraft);
+    triggerNoteCtl.dispose();
+    noteCtl.dispose();
   }
 
   // ── 批量补录 ──

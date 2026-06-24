@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- ── 通知权限（flutter_local_notifications） ── -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -72,9 +73,14 @@
             </intent-filter>
         </activity>
 
-        <!-- flutter_local_notifications：开机自启重调通知 -->
+        <!-- 用安全包装类替换插件的 BootReceiver，防止旧格式数据引起冷启动崩溃 -->
+        <!-- tools:node="replace" 覆盖 flutter_local_notifications 插件自带的声明 -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false"
+            tools:node="remove"/>
+        <receiver
+            android:name=".SafeBootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
@@ -95,6 +101,12 @@
                 <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
         </service>
+
+        <!-- 运动实时追踪前台服务 -->
+        <service
+            android:name=".WorkoutForegroundService"
+            android:foregroundServiceType="location"
+            android:exported="false"/>
 
         <!-- FileProvider（share_plus / 图片导出） -->
         <provider

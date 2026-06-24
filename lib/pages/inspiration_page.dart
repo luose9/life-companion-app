@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/inspiration_dao.dart';
 import 'package:life_companion_app/models/inspiration.dart';
 import 'package:life_companion_app/main.dart';
+import 'package:life_companion_app/services/draft_service.dart';
 
 class InspirationPage extends StatefulWidget {
   const InspirationPage({super.key});
@@ -81,10 +82,23 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
   }
 
   Future<void> _addInspiration({String? type}) async {
-    String recordType = type ?? 'idea';
-    final contentCtl = TextEditingController();
-    final sourceCtl = TextEditingController();
-    final tagsCtl = TextEditingController();
+    const draftKey = 'inspiration';
+    final draft = await DraftService.load(draftKey);
+    String recordType = draft?['recordType'] ?? type ?? 'idea';
+    final contentCtl = TextEditingController(text: draft?['content'] ?? '');
+    final sourceCtl = TextEditingController(text: draft?['source'] ?? '');
+    final tagsCtl = TextEditingController(text: draft?['tags'] ?? '');
+    final hasDraft = draft != null;
+
+    void saveDraft() => DraftService.save(draftKey, {
+      'recordType': recordType,
+      'content': contentCtl.text,
+      'source': sourceCtl.text,
+      'tags': tagsCtl.text,
+    });
+    contentCtl.addListener(saveDraft);
+    sourceCtl.addListener(saveDraft);
+    tagsCtl.addListener(saveDraft);
 
     await showDialog(
       context: context,
@@ -98,13 +112,14 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (hasDraft) DraftService.banner(ctx),
                   const Text('类型', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
                   Wrap(spacing: 6, runSpacing: 4, children: Inspiration.typeLabels.entries.map((e) =>
                     ChoiceChip(
                       label: Text(e.value, style: const TextStyle(fontSize: 12)),
                       selected: recordType == e.key,
-                      onSelected: (_) => setS(() => recordType = e.key),
+                      onSelected: (_) => setS(() { recordType = e.key; saveDraft(); }),
                     ),
                   ).toList()),
                   const SizedBox(height: 10),
@@ -135,6 +150,7 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
                 tags: tagsCtl.text.trim().isEmpty ? null : tagsCtl.text.trim(),
                 timestamp: DateTime.now().millisecondsSinceEpoch,
               ));
+              await DraftService.clear(draftKey);
               Navigator.pop(ctx);
               await _load();
               if (mounted) {
@@ -147,6 +163,12 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
         ),
       ),
     );
+    contentCtl.removeListener(saveDraft);
+    sourceCtl.removeListener(saveDraft);
+    tagsCtl.removeListener(saveDraft);
+    contentCtl.dispose();
+    sourceCtl.dispose();
+    tagsCtl.dispose();
   }
 
   String _fmtDate(int? ms) {
@@ -172,17 +194,24 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
               onChanged: (v) { _searchQuery = v; _applyFilter(); },
             ),
           ),
-          Row(children: [
-            const Spacer(),
-            IconButton(
-              icon: Icon(_multiSelect ? Icons.close : Icons.checklist, size: 20),
-              tooltip: _multiSelect ? '退出多选' : '多选',
-              onPressed: () => setState(() {
-                _multiSelect = !_multiSelect; _selectedIds.clear();
-                globalCancelMultiSelect = _multiSelect ? () => setState(() { _multiSelect = false; _selectedIds.clear(); globalCancelMultiSelect = null; }) : null;
-              }),
-            ),
-          ]),
+          // TabBar + 多选按钮 同一行
+          Row(
+            children: [
+              TabBar(controller: _tabCtrl, labelColor: Colors.blue, unselectedLabelColor: Colors.grey,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: const [Tab(text: '全部'), Tab(text: '💡 灵感'), Tab(text: '📖 读书'), Tab(text: '🤔 思考')]),
+              const Spacer(),
+              IconButton(
+                icon: Icon(_multiSelect ? Icons.close : Icons.checklist, size: 20),
+                tooltip: _multiSelect ? '退出多选' : '多选',
+                onPressed: () => setState(() {
+                  _multiSelect = !_multiSelect; _selectedIds.clear();
+                  globalCancelMultiSelect = _multiSelect ? () => setState(() { _multiSelect = false; _selectedIds.clear(); globalCancelMultiSelect = null; }) : null;
+                }),
+              ),
+            ],
+          ),
           if (_multiSelect)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -211,9 +240,6 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
                 ),
               ]),
             ),
-          TabBar(controller: _tabCtrl, labelColor: Colors.blue, unselectedLabelColor: Colors.grey,
-              isScrollable: true,
-              tabs: const [Tab(text: '全部'), Tab(text: '💡 灵感'), Tab(text: '📖 读书'), Tab(text: '🤔 思考')]),
           Expanded(
             child: _filtered.isEmpty
                 ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [

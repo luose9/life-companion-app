@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/gratitude_dao.dart';
 import 'package:life_companion_app/models/gratitude.dart';
 import 'package:life_companion_app/main.dart';
+import 'package:life_companion_app/services/draft_service.dart';
 
 class GratitudePage extends StatefulWidget {
   const GratitudePage({super.key});
@@ -86,7 +87,13 @@ class _GratitudePageState extends State<GratitudePage> with SingleTickerProvider
   }
 
   Future<void> _addRecord(String type) async {
-    final contentCtl = TextEditingController();
+    final draftKey = 'gratitude_$type';
+    final draft = await DraftService.load(draftKey);
+    final contentCtl = TextEditingController(text: draft?['content'] ?? '');
+    final hasDraft = draft != null;
+
+    void saveDraft() => DraftService.save(draftKey, {'content': contentCtl.text});
+    contentCtl.addListener(saveDraft);
 
     await showDialog(
       context: context,
@@ -95,6 +102,7 @@ class _GratitudePageState extends State<GratitudePage> with SingleTickerProvider
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (hasDraft) DraftService.banner(ctx),
             Text(type == 'joy' ? '今天有什么让你开心的小事？' : '今天有什么值得感恩的？',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
             const SizedBox(height: 10),
@@ -111,6 +119,7 @@ class _GratitudePageState extends State<GratitudePage> with SingleTickerProvider
               content: contentCtl.text.trim(),
               timestamp: DateTime.now().millisecondsSinceEpoch,
             ));
+            await DraftService.clear(draftKey);
             Navigator.pop(ctx);
             await _load();
             if (mounted) {
@@ -122,6 +131,8 @@ class _GratitudePageState extends State<GratitudePage> with SingleTickerProvider
         ],
       ),
     );
+    contentCtl.removeListener(saveDraft);
+    contentCtl.dispose();
   }
 
   String _fmtDate(int? ms) {

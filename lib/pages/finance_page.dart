@@ -4,6 +4,7 @@ import 'package:life_companion_app/models/transaction.dart';
 import 'package:life_companion_app/widgets/charts.dart';
 import 'package:life_companion_app/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:life_companion_app/services/draft_service.dart';
 
 // ── 分类定义 ──
 const Map<String, List<Map<String, dynamic>>> _kCategories = {
@@ -446,15 +447,38 @@ class _FinancePageState extends State<FinancePage>
     double? prefillAmount,
     String? prefillNote,
   }) async {
-    String type = existing?.type ?? 'expense';
-    String category = existing?.category ?? (_kCategories['expense']![0]['label'] as String);
-    String? feeling = existing?.feeling;
+    const draftKey = 'finance_add';
+    // 仅新增时恢复草稿，编辑时不恢复
+    final draft = existing == null ? await DraftService.load(draftKey) : null;
+    final hasDraft = draft != null;
+
+    String type = draft?['type'] ?? existing?.type ?? 'expense';
+    String category = draft?['category'] ?? existing?.category ?? (_kCategories['expense']![0]['label'] as String);
+    String? feeling = (draft?['feeling'] != null && (draft?['feeling'] ?? '').isNotEmpty) ? draft!['feeling'] : existing?.feeling;
     final amountCtl = TextEditingController(
-        text: existing?.amount.toStringAsFixed(2) ??
-            (prefillAmount != null ? prefillAmount.toStringAsFixed(2) : ''));
-    final noteCtl = TextEditingController(text: existing?.note ?? prefillNote ?? '');
+        text: draft?['amount'] ?? (existing?.amount.toStringAsFixed(2) ??
+            (prefillAmount != null ? prefillAmount.toStringAsFixed(2) : '')));
+    final noteCtl = TextEditingController(text: draft?['note'] ?? existing?.note ?? prefillNote ?? '');
     DateTime selectedDt = existing?.timestamp != null
         ? DateTime.fromMillisecondsSinceEpoch(existing!.timestamp!) : DateTime.now();
+    if (draft?['date'] != null) {
+      final ms = int.tryParse(draft!['date']!);
+      if (ms != null) selectedDt = DateTime.fromMillisecondsSinceEpoch(ms);
+    }
+
+    void saveDraft() {
+      if (existing != null) return; // 编辑时不保存草稿
+      DraftService.save(draftKey, {
+        'type': type,
+        'category': category,
+        'feeling': feeling ?? '',
+        'amount': amountCtl.text,
+        'note': noteCtl.text,
+        'date': selectedDt.millisecondsSinceEpoch.toString(),
+      });
+    }
+    amountCtl.addListener(saveDraft);
+    noteCtl.addListener(saveDraft);
 
     await showDialog(
       context: context,
@@ -473,18 +497,19 @@ class _FinancePageState extends State<FinancePage>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (hasDraft) DraftService.banner(ctx),
                     // ── 收支切换 ──
                     Row(children: [
                       Expanded(child: _TypeBtn(
                         label: '支出', icon: Icons.arrow_upward,
                         color: Colors.orange, selected: type == 'expense',
-                        onTap: () => setS(() { type = 'expense'; category = _kCategories['expense']![0]['label'] as String; }),
+                        onTap: () => setS(() { type = 'expense'; category = _kCategories['expense']![0]['label'] as String; saveDraft(); }),
                       )),
                       const SizedBox(width: 8),
                       Expanded(child: _TypeBtn(
                         label: '收入', icon: Icons.arrow_downward,
                         color: Colors.teal, selected: type == 'income',
-                        onTap: () => setS(() { type = 'income'; category = _kCategories['income']![0]['label'] as String; }),
+                        onTap: () => setS(() { type = 'income'; category = _kCategories['income']![0]['label'] as String; saveDraft(); }),
                       )),
                     ]),
                     const SizedBox(height: 12),
@@ -524,7 +549,7 @@ class _FinancePageState extends State<FinancePage>
                                 : Theme.of(ctx).colorScheme.onSurface,
                             fontSize: 12,
                           ),
-                          onSelected: (_) => setS(() => category = c['label'] as String),
+                          onSelected: (_) => setS(() { category = c['label'] as String; saveDraft(); }),
                         );
                       }).toList(),
                     ),
@@ -542,7 +567,7 @@ class _FinancePageState extends State<FinancePage>
                           final sel = feeling == f;
                           final isDark = Theme.of(ctx).brightness == Brightness.dark;
                           return GestureDetector(
-                            onTap: () => setS(() => feeling = sel ? null : f),
+                            onTap: () => setS(() { feeling = sel ? null : f; saveDraft(); }),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                               decoration: BoxDecoration(
@@ -611,6 +636,7 @@ class _FinancePageState extends State<FinancePage>
                   } else {
                     await TransactionDao.update(entry);
                   }
+                  if (existing == null) await DraftService.clear(draftKey);
                   Navigator.pop(ctx);
                   await _load();
                   if (mounted) {
@@ -626,6 +652,10 @@ class _FinancePageState extends State<FinancePage>
         },
       ),
     );
+    amountCtl.removeListener(saveDraft);
+    noteCtl.removeListener(saveDraft);
+    amountCtl.dispose();
+    noteCtl.dispose();
   }
 
   // ── 预算设置 ──

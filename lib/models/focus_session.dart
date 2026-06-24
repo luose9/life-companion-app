@@ -8,7 +8,7 @@ class FocusSession {
 
   FocusSession({
     this.id,
-    required this.goalId,
+    this.goalId = 0,
     required this.label,
     required this.startTime,
     this.endTime,

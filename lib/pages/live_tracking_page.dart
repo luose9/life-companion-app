@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:life_companion_app/services/session_manager.dart';
 import 'package:life_companion_app/data/workout_dao.dart';
 import 'package:life_companion_app/models/workout.dart';
@@ -14,72 +16,84 @@ class LiveTrackingPage extends StatefulWidget {
   State<LiveTrackingPage> createState() => _LiveTrackingPageState();
 }
 
-// 会话状态由 WorkoutSessionManager 单例管理，返回上级页面后会话继续运行
 class _LiveTrackingPageState extends State<LiveTrackingPage> {
   final _mgr = WorkoutSessionManager.instance;
+  final _mapCtrl = MapController();
 
-  // 所有状态均由 WorkoutSessionManager 单例管理
+  @override
+  void initState() {
+    super.initState();
+    _mgr.addListener(_onMgrUpdate);
+  }
+
+  @override
+  void dispose() {
+    _mgr.removeListener(_onMgrUpdate);
+    _mapCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onMgrUpdate() {
+    final pts = _mgr.routePoints;
+    if (pts.isNotEmpty && mounted) {
+      final last = pts.last;
+      final lat = (last['lat'] as num).toDouble();
+      final lng = (last['lng'] as num).toDouble();
+      try { _mapCtrl.move(LatLng(lat, lng), _mapCtrl.camera.zoom); } catch (_) {}
+    }
+  }
 
   String _fmtDuration(Duration d) {
     final h = d.inHours;
     final m = d.inMinutes % 60;
     final s = d.inSeconds % 60;
-    if (h > 0) return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+    if (h > 0) return '${h.toString().padLeft(2,'0')}:${m.toString().padLeft(2,'0')}:${s.toString().padLeft(2,'0')}';
+    return '${m.toString().padLeft(2,'0')}:${s.toString().padLeft(2,'0')}';
   }
 
-  // ── 权限检查 ──
+  String _fmtPace(double distKm, Duration elapsed) {
+    if (distKm <= 0 || elapsed.inSeconds <= 0) return "--'--\"";
+    final paceMin = elapsed.inSeconds / 60.0 / distKm;
+    final min = paceMin.floor();
+    final sec = ((paceMin - min) * 60).round();
+    return "${min.toString().padLeft(2,'0')}'${sec.toString().padLeft(2,'0')}\"";
+  }
+
   Future<bool> _checkPermission() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('请开启位置服务')));
-      }
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请开启位置服务')));
       return false;
     }
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('需要位置权限以记录运动')));
-        }
+    var perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) {
+      perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('需要位置权限')));
         return false;
       }
     }
-    if (permission == LocationPermission.deniedForever) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('位置权限被永久拒绝，请在设置中开启')));
-      }
+    if (perm == LocationPermission.deniedForever) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('位置权限被永久拒绝，请在设置中开启')));
       return false;
     }
     return true;
   }
 
-  // ── 开始：委托给单例管理器 ──
   Future<void> _start() async {
-    final ok = await _checkPermission();
-    if (!ok) return;
+    if (!await _checkPermission()) return;
     await _mgr.startSession(widget.workoutType);
   }
 
   void _pause() => _mgr.pauseSession();
   void _resume() => _mgr.resumeSession();
 
-  // ── 结束并保存 ──
   Future<void> _finish() async {
-    // 先读取数据，再停止（stopSession 会清空数据）
-    final startTime = _mgr.startTime;
-    final distanceKm = _mgr.distanceKm;
-    final calories = _mgr.caloriesBurned;
+    final startTime   = _mgr.startTime;
+    final distanceKm  = _mgr.distanceKm;
+    final calories    = _mgr.caloriesBurned;
     final routePoints = List<Map<String, dynamic>>.from(_mgr.routePoints);
-    final type = _mgr.workoutType;
-
+    final type        = _mgr.workoutType;
     _mgr.stopSession();
-
     final w = Workout(
       type: type,
       startTime: startTime?.millisecondsSinceEpoch,
@@ -88,286 +102,268 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
       calories: calories > 0 ? calories : null,
       routeJson: routePoints.isNotEmpty ? jsonEncode(routePoints) : null,
     );
-    final id = await WorkoutDao.insert(w);
-    w.id = id;
-
+    w.id = await WorkoutDao.insert(w);
     if (mounted) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => WorkoutResultPage(workout: w)),
-      );
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => WorkoutResultPage(workout: w)));
     }
   }
+
+  List<LatLng> _routeLatLng() => _mgr.routePoints.map((p) =>
+      LatLng((p['lat'] as num).toDouble(), (p['lng'] as num).toDouble())).toList();
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _mgr,
       builder: (context, _) {
-        final isMySession =
-            _mgr.isActive && _mgr.workoutType == widget.workoutType;
-        final isOtherSession =
-            _mgr.isActive && _mgr.workoutType != widget.workoutType;
-        final elapsed = isMySession ? _mgr.elapsed : Duration.zero;
+        final isMySession    = _mgr.isActive && _mgr.workoutType == widget.workoutType;
+        final isOtherSession = _mgr.isActive && _mgr.workoutType != widget.workoutType;
+        final elapsed        = isMySession ? _mgr.elapsed : Duration.zero;
+        final distKm         = isMySession ? _mgr.distanceKm : 0.0;
+        final calories       = isMySession ? _mgr.caloriesBurned : 0;
+        final route          = isMySession ? _routeLatLng() : <LatLng>[];
+        final hasRoute       = route.length >= 2;
+        final currentPos     = route.isNotEmpty ? route.last : null;
 
         return Scaffold(
-          appBar: AppBar(
-            title: Text('${widget.workoutType} 实时追踪'),
-            backgroundColor: Colors.green,
-            foregroundColor: Colors.white,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back),
-              tooltip: isMySession ? '返回（运动在后台继续）' : '返回',
-              onPressed: () => Navigator.pop(context),
-            ),
-          ),
-          backgroundColor: Colors.grey.shade900,
-          body: SafeArea(
-            child: Column(
-              children: [
-                // ── 暂停提示条 ──
-                if (isMySession && _mgr.isPaused)
-                  Container(
-                    color: Colors.orange.shade700,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.pause, color: Colors.white, size: 16),
-                        SizedBox(width: 6),
-                        Text('已暂停',
-                            style: TextStyle(color: Colors.white, fontSize: 13)),
-                      ],
+          backgroundColor: Colors.black,
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: FlutterMap(
+                  mapController: _mapCtrl,
+                  options: MapOptions(
+                    initialCenter: currentPos ?? const LatLng(39.9, 116.4),
+                    initialZoom: 17,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.example.life_companion_app',
+                    ),
+                    if (hasRoute)
+                      PolylineLayer(polylines: [
+                        Polyline(points: route, strokeWidth: 5, color: Colors.blue.shade600),
+                      ]),
+                    MarkerLayer(markers: [
+                      if (route.isNotEmpty)
+                        Marker(
+                          point: route.first,
+                          width: 16, height: 16,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle, color: Colors.green,
+                              border: Border.all(color: Colors.white, width: 2),
+                            ),
+                          ),
+                        ),
+                      if (currentPos != null)
+                        Marker(
+                          point: currentPos,
+                          width: 22, height: 22,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.blue.shade600,
+                              border: Border.all(color: Colors.white, width: 3),
+                              boxShadow: [BoxShadow(color: Colors.blue.withOpacity(0.5), blurRadius: 8, spreadRadius: 2)],
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 0, left: 0, right: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Row(children: [
+                      _CircleBtn(
+                        icon: Icons.keyboard_arrow_down,
+                        onTap: () => Navigator.pop(context),
+                        tooltip: isMySession ? '返回（运动继续）' : '返回',
+                      ),
+                      const Spacer(),
+                      if (isMySession)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: _mgr.isPaused ? Colors.orange.shade700 : Colors.blue.shade700,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            _mgr.isPaused ? '已暂停' : '进行中',
+                            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+              if (isOtherSession)
+                Positioned(
+                  top: 80, left: 16, right: 16,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(color: Colors.amber.shade800, borderRadius: BorderRadius.circular(12)),
+                    child: Text('当前有《${_mgr.workoutType}》正在进行，请先结束',
+                        style: const TextStyle(color: Colors.white), textAlign: TextAlign.center),
+                  ),
+                ),
+              Positioned(
+                bottom: 0, left: 0, right: 0,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(width: 36, height: 4,
+                              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+                          const SizedBox(height: 14),
+                          Row(children: [
+                            _StatCol(label: '时间', value: _fmtDuration(elapsed), big: true),
+                            Container(width: 1, height: 40, color: Colors.grey.shade200),
+                            _StatCol(label: '平均配速 (/km)', value: _fmtPace(distKm, elapsed)),
+                            Container(width: 1, height: 40, color: Colors.grey.shade200),
+                            _StatCol(label: '距离 (km)', value: distKm.toStringAsFixed(2)),
+                          ]),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              _MiniStat(icon: Icons.speed, label: '当前速度',
+                                  value: '${(isMySession ? _mgr.currentSpeedKmh : 0.0).toStringAsFixed(1)} km/h'),
+                              _MiniStat(icon: Icons.local_fire_department, label: '消耗',
+                                  value: '$calories 千卡'),
+                              _MiniStat(icon: Icons.flash_on, label: '最大速度',
+                                  value: '${(isMySession ? _mgr.maxSpeedKmh : 0.0).toStringAsFixed(1)} km/h'),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _buildControls(isMySession, isOtherSession),
+                        ],
+                      ),
                     ),
                   ),
-
-                // ── 其他运动进行中 ──
-                if (isOtherSession)
-                  Container(
-                    color: Colors.amber.shade800,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
-                    child: Text(
-                      '当前有「${_mgr.workoutType}」正在进行，请先结束',
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-
-                const SizedBox(height: 20),
-
-                // ── 大计时器 ──
-                Text(
-                  _fmtDuration(elapsed),
-                  style: const TextStyle(
-                      fontSize: 64,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                      fontFamily: 'monospace'),
                 ),
-                const SizedBox(height: 30),
-
-                // ── 四宫格数据 ──
-                Expanded(
-                  child: GridView.count(
-                    crossAxisCount: 2,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 16,
-                    childAspectRatio: 1.3,
-                    children: [
-                      _DataCard(
-                        label: '瞬时速度',
-                        value: (isMySession ? _mgr.currentSpeedKmh : 0.0)
-                            .toStringAsFixed(1),
-                        unit: 'km/h',
-                        color: Colors.blue,
-                        icon: Icons.speed,
-                      ),
-                      _DataCard(
-                        label: '平均速度',
-                        value: (isMySession ? _mgr.avgSpeedKmh : 0.0)
-                            .toStringAsFixed(1),
-                        unit: 'km/h',
-                        color: Colors.orange,
-                        icon: Icons.trending_up,
-                      ),
-                      _DataCard(
-                        label: '距离',
-                        value:
-                            (isMySession ? _mgr.distanceKm : 0.0).toStringAsFixed(2),
-                        unit: 'km',
-                        color: Colors.green,
-                        icon: Icons.straighten,
-                      ),
-                      _DataCard(
-                        label: '卡路里',
-                        value: isMySession ? '${_mgr.caloriesBurned}' : '0',
-                        unit: 'kcal',
-                        color: Colors.red,
-                        icon: Icons.local_fire_department,
-                      ),
-                    ],
-                  ),
-                ),
-
-                // ── 最大速度 ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.flash_on, color: Colors.amber, size: 20),
-                      const SizedBox(width: 4),
-                      Text(
-                        '最大速度  ${isMySession ? _mgr.maxSpeedKmh.toStringAsFixed(1) : '0.0'} km/h',
-                        style:
-                            const TextStyle(color: Colors.white70, fontSize: 14),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // ── 控制按钮 ──
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 30),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: _buildControls(isMySession, isOtherSession),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
     );
   }
 
-  List<Widget> _buildControls(bool isMySession, bool isOtherSession) {
+  Widget _buildControls(bool isMySession, bool isOtherSession) {
     if (isOtherSession) {
-      return [
-        _ControlBtn(
-          icon: Icons.arrow_back,
-          label: '返回结束',
-          color: Colors.amber,
-          onTap: () => Navigator.pop(context),
-          size: 70,
-        ),
-      ];
+      return _BigBtn(label: '返回', color: Colors.amber.shade700, onTap: () => Navigator.pop(context));
     }
     if (!isMySession) {
-      return [
-        _ControlBtn(
-          icon: Icons.play_arrow,
-          label: '开始',
-          color: Colors.green,
-          onTap: _start,
-          size: 80,
-        ),
-      ];
+      return _BigBtn(label: '开始运动', color: Colors.green.shade600, icon: Icons.play_arrow, onTap: _start);
     }
     if (_mgr.isPaused) {
-      return [
-        _ControlBtn(
-            icon: Icons.play_arrow,
-            label: '继续',
-            color: Colors.green,
-            onTap: _resume,
-            size: 60),
-        const SizedBox(width: 30),
-        _ControlBtn(
-            icon: Icons.stop,
-            label: '结束',
-            color: Colors.red,
-            onTap: _finish,
-            size: 60),
-      ];
+      return Row(children: [
+        Expanded(child: _BigBtn(label: '恢复', color: Colors.orange.shade600, icon: Icons.play_arrow, onTap: _resume)),
+        const SizedBox(width: 12),
+        Expanded(child: _BigBtn(label: '完成', color: Colors.black87, icon: Icons.stop, onTap: _finish)),
+      ]);
     }
-    return [
-      _ControlBtn(
-          icon: Icons.pause,
-          label: '暂停',
-          color: Colors.orange,
-          onTap: _pause,
-          size: 60),
-      const SizedBox(width: 30),
-      _ControlBtn(
-          icon: Icons.stop,
-          label: '结束',
-          color: Colors.red,
-          onTap: _finish,
-          size: 60),
-    ];
+    return Row(children: [
+      Expanded(child: _BigBtn(label: '暂停', color: Colors.orange.shade600, icon: Icons.pause, onTap: _pause)),
+      const SizedBox(width: 12),
+      Expanded(child: _BigBtn(label: '完成', color: Colors.black87, icon: Icons.stop, onTap: _finish)),
+    ]);
   }
 }
 
-class _DataCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final String unit;
-  final Color color;
+class _CircleBtn extends StatelessWidget {
   final IconData icon;
-  const _DataCard({required this.label, required this.value, required this.unit, required this.color, required this.icon});
+  final VoidCallback onTap;
+  final String? tooltip;
+  const _CircleBtn({required this.icon, required this.onTap, this.tooltip});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.3)),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 16),
-              const SizedBox(width: 4),
-              Text(label, style: TextStyle(color: color.withOpacity(0.8), fontSize: 12)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(value, style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
-          Text(unit, style: TextStyle(color: Colors.white60, fontSize: 12)),
-        ],
+    return Tooltip(
+      message: tooltip ?? '',
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 44, height: 44,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black54),
+          child: Icon(icon, color: Colors.white, size: 24),
+        ),
       ),
     );
   }
 }
 
-class _ControlBtn extends StatelessWidget {
+class _StatCol extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool big;
+  const _StatCol({required this.label, required this.value, this.big = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(children: [
+        Text(value, style: TextStyle(fontSize: big ? 28 : 22, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+        const SizedBox(height: 2),
+        Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+      ]),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String value;
+  const _MiniStat({required this.icon, required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Icon(icon, size: 15, color: Colors.grey.shade500),
+      const SizedBox(height: 2),
+      Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+    ]);
+  }
+}
+
+class _BigBtn extends StatelessWidget {
+  final String label;
   final Color color;
+  final IconData? icon;
   final VoidCallback onTap;
-  final double size;
-  const _ControlBtn({required this.icon, required this.label, required this.color, required this.onTap, required this.size});
+  const _BigBtn({required this.label, required this.color, required this.onTap, this.icon});
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: color,
-              boxShadow: [BoxShadow(color: color.withOpacity(0.4), blurRadius: 12, spreadRadius: 2)],
-            ),
-            child: Icon(icon, color: Colors.white, size: size * 0.45),
-          ),
-          const SizedBox(height: 6),
-          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-        ],
+      child: Container(
+        height: 52,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(30)),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[Icon(icon, color: Colors.white, size: 20), const SizedBox(width: 6)],
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
       ),
     );
   }

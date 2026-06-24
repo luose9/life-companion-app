@@ -1,0 +1,12 @@
+flowchart LR
+  A[main()] --> B[WidgetsFlutterBinding.ensureInitialized()]
+  B --> C[initNotificationPlugin()]
+  C --> D[DraftService.init()]
+  D --> E[FocusSessionManager.recoverInterruptedSession()]
+  E --> F{has active session?}
+  F -- Yes --> G[Restore session state from SharedPreferences]
+  G --> H[FocusNotificationService.start(goalTitle) - show ongoing notification]
+  H --> I[Start ticker & mark session active]
+  F -- No --> J[No interrupted session]
+  J --> K[runApp(AppLockGuard(MyApp))]
+  I --> K

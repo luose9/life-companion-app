@@ -18,11 +18,14 @@ import 'pages/relationship_page.dart';
 import 'pages/inspiration_page.dart';
 import 'pages/gratitude_page.dart';
 import 'pages/milestone_page.dart';
+import 'pages/focus_page.dart';
 import 'services/notification_service.dart';
+import 'services/session_manager.dart';
 
 import 'services/user_profile_service.dart';
 import 'services/privacy_service.dart';
 import 'services/app_settings_service.dart';
+import 'services/draft_service.dart';
 import 'widgets/app_lock_guard.dart';
 import 'widgets/privacy_consent_dialog.dart';
 
@@ -35,6 +38,8 @@ void main() async {
   PaintingBinding.instance.imageCache.maximumSize = 50;
   PaintingBinding.instance.imageCache.maximumSizeBytes = 50 << 20;
   await initNotificationPlugin();
+  await DraftService.init(); // 提前初始化草稿目录，确保首次保存时路径已就绪
+  await FocusSessionManager.recoverInterruptedSession(); // 补保存被杀前的专注记录
   runApp(const AppLockGuard(child: MyApp()));
 }
 
@@ -157,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   static const _modules = <_ModuleInfo>[
     _ModuleInfo('目标', Icons.flag, GoalsPage()),
+    _ModuleInfo('专注', Icons.timer_outlined, FocusPage()),
     _ModuleInfo('爱好', Icons.palette, HobbyPage()),
     _ModuleInfo('心情', Icons.mood, MoodPage()),
     _ModuleInfo('日程', Icons.calendar_today, SchedulePage()),

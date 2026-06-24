@@ -47,6 +47,36 @@ class WorkoutResultPage extends StatelessWidget {
     return LatLngBounds(LatLng(minLat, minLng), LatLng(maxLat, maxLng));
   }
 
+  /// Catmull-Rom 样条插值：让 GPS 折线变成平滑曲线
+  List<LatLng> _smoothRoute(List<LatLng> pts, {int steps = 16}) {
+    if (pts.length < 3) return pts;
+    final out = <LatLng>[];
+    for (int i = 0; i < pts.length - 1; i++) {
+      final p0 = pts[(i - 1).clamp(0, pts.length - 1)];
+      final p1 = pts[i];
+      final p2 = pts[i + 1];
+      final p3 = pts[(i + 2).clamp(0, pts.length - 1)];
+      for (int j = 0; j < steps; j++) {
+        final t = j / steps;
+        final t2 = t * t;
+        final t3 = t2 * t;
+        final lat = 0.5 *
+            ((2 * p1.latitude) +
+                (-p0.latitude + p2.latitude) * t +
+                (2 * p0.latitude - 5 * p1.latitude + 4 * p2.latitude - p3.latitude) * t2 +
+                (-p0.latitude + 3 * p1.latitude - 3 * p2.latitude + p3.latitude) * t3);
+        final lng = 0.5 *
+            ((2 * p1.longitude) +
+                (-p0.longitude + p2.longitude) * t +
+                (2 * p0.longitude - 5 * p1.longitude + 4 * p2.longitude - p3.longitude) * t2 +
+                (-p0.longitude + 3 * p1.longitude - 3 * p2.longitude + p3.longitude) * t3);
+        out.add(LatLng(lat, lng));
+      }
+    }
+    out.add(pts.last);
+    return out;
+  }
+
   String _fmtDuration(int? startMs, int? endMs) {
     if (startMs == null || endMs == null) return '--:--:--';
     final d = Duration(milliseconds: endMs - startMs);
@@ -139,7 +169,7 @@ class WorkoutResultPage extends StatelessWidget {
                     PolylineLayer(
                       polylines: [
                         Polyline(
-                          points: route,
+                          points: _smoothRoute(route),
                           strokeWidth: 4,
                           color: Colors.green,
                         ),

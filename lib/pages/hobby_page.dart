@@ -3,12 +3,15 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 import 'package:life_companion_app/data/hobby_dao.dart';
 import 'package:life_companion_app/data/hobby_work_dao.dart';
 import 'package:life_companion_app/models/hobby.dart';
 import 'package:life_companion_app/models/hobby_work.dart';
 import 'package:life_companion_app/main.dart';
+import 'package:life_companion_app/services/draft_service.dart';
 
 class HobbyPage extends StatefulWidget {
   const HobbyPage({super.key});
@@ -260,9 +263,17 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
 
   // ── 新增爱好 ──
   Future<void> _showAddDialog({String? prefillName, String? prefillCategory}) async {
-    final nameCtl = TextEditingController(text: prefillName);
-    final noteCtl = TextEditingController();
-    String cat = prefillCategory ?? 'other';
+    const draftKey = 'hobby_add';
+    // 只有在没有预填充时才恢复草稿
+    final draft = (prefillName == null && prefillCategory == null) ? await DraftService.load(draftKey) : null;
+    final hasDraft = draft != null;
+    final nameCtl = TextEditingController(text: draft?['name'] ?? prefillName ?? '');
+    final noteCtl = TextEditingController(text: draft?['note'] ?? '');
+    String cat = draft?['cat'] ?? prefillCategory ?? 'other';
+
+    void saveDraft() => DraftService.save(draftKey, {'name': nameCtl.text, 'note': noteCtl.text, 'cat': cat});
+    nameCtl.addListener(saveDraft);
+    noteCtl.addListener(saveDraft);
 
     await showDialog(
       context: context,
@@ -274,6 +285,7 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (hasDraft) DraftService.banner(ctx),
                 TextField(
                   controller: nameCtl,
                   decoration: const InputDecoration(labelText: '爱好名称', border: OutlineInputBorder(), isDense: true),
@@ -285,7 +297,7 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
                   return ChoiceChip(
                     label: Text(e.value, style: const TextStyle(fontSize: 12)),
                     selected: cat == e.key,
-                    onSelected: (_) => setS(() => cat = e.key),
+                    onSelected: (_) => setS(() { cat = e.key; saveDraft(); }),
                   );
                 }).toList()),
                 const SizedBox(height: 10),
@@ -323,6 +335,7 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
                   createdAt: DateTime.now().millisecondsSinceEpoch,
                   note: noteCtl.text.trim().isNotEmpty ? noteCtl.text.trim() : null,
                 ));
+                await DraftService.clear(draftKey);
                 Navigator.pop(ctx);
                 await _load();
               },
@@ -332,6 +345,10 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
         ),
       ),
     );
+    nameCtl.removeListener(saveDraft);
+    noteCtl.removeListener(saveDraft);
+    nameCtl.dispose();
+    noteCtl.dispose();
   }
 
   // ── 更新爱好状态 ──
@@ -372,6 +389,18 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
     await _load();
   }
 
+  // 将文件复制到 App 内部存储（永久保留）
+  static Future<String> _copyToInternal(String srcPath) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final dest = Directory('${dir.path}/hobby_works');
+    if (!await dest.exists()) await dest.create(recursive: true);
+    final ext = p.extension(srcPath);
+    final filename = '${DateTime.now().millisecondsSinceEpoch}$ext';
+    final destFile = File('${dest.path}/$filename');
+    await File(srcPath).copy(destFile.path);
+    return destFile.path;
+  }
+
   // ── 保存作品 ──
   Future<void> _addWork(Hobby h) async {
     final titleCtl = TextEditingController();
@@ -403,8 +432,9 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
                     onPressed: () async {
                       final pick = await ImagePicker().pickImage(source: ImageSource.gallery);
                       if (pick != null) {
-                        final type = HobbyWork.detectMediaType(pick.path);
-                        setS(() { filePath = pick.path; mediaType = type; });
+                        final internal = await _copyToInternal(pick.path);
+                        final type = HobbyWork.detectMediaType(internal);
+                        setS(() { filePath = internal; mediaType = type; });
                       }
                     },
                     icon: const Icon(Icons.photo_library_outlined, size: 18),
@@ -414,7 +444,8 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
                     onPressed: () async {
                       final pick = await ImagePicker().pickVideo(source: ImageSource.gallery);
                       if (pick != null) {
-                        setS(() { filePath = pick.path; mediaType = 'video'; });
+                        final internal = await _copyToInternal(pick.path);
+                        setS(() { filePath = internal; mediaType = 'video'; });
                       }
                     },
                     icon: const Icon(Icons.videocam_outlined, size: 18),
@@ -425,8 +456,9 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
                       final result = await FilePicker.platform.pickFiles();
                       if (result != null && result.files.single.path != null) {
                         final path = result.files.single.path!;
-                        final type = HobbyWork.detectMediaType(path);
-                        setS(() { filePath = path; mediaType = type; });
+                        final internal = await _copyToInternal(path);
+                        final type = HobbyWork.detectMediaType(internal);
+                        setS(() { filePath = internal; mediaType = type; });
                       }
                     },
                     icon: const Icon(Icons.attach_file, size: 18),
@@ -911,6 +943,97 @@ class _HobbyWorksPageState extends State<_HobbyWorksPage> {
     }
   }
 
+  // ── 分享单个作品 ──
+  Future<void> _shareWork(HobbyWork w) async {
+    final noteCtl = TextEditingController(text: w.note ?? '');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('分享「${w.title ?? '作品'}」'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('自定义附言（可编辑）', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            const SizedBox(height: 6),
+            TextField(
+              controller: noteCtl,
+              maxLines: 3,
+              decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('分享')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final files = <XFile>[];
+    final text = StringBuffer();
+    if (w.title != null) text.writeln('「${w.title}」');
+    final note = noteCtl.text.trim();
+    if (note.isNotEmpty) text.writeln(note);
+    text.write('— ${widget.hobby.name} 作品集');
+    if (w.imagePath != null && File(w.imagePath!).existsSync()) {
+      files.add(XFile(w.imagePath!));
+    }
+    await Share.shareXFiles(files, text: text.toString());
+  }
+
+  // ── 分享整个爱好作品集 ──
+  Future<void> _shareAll() async {
+    if (_works.isEmpty) return;
+    final noteCtl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('分享「${widget.hobby.name}」作品集'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('共 ${_works.length} 个作品，将分享全部图片/文件', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            const SizedBox(height: 8),
+            const Text('自定义附言（可编辑）', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            const SizedBox(height: 6),
+            TextField(
+              controller: noteCtl,
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: '我的「${widget.hobby.name}」作品集',
+                border: const OutlineInputBorder(), isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('分享')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final files = <XFile>[];
+    final textBuf = StringBuffer();
+    textBuf.writeln('「${widget.hobby.name}」作品集');
+    final note = noteCtl.text.trim();
+    if (note.isNotEmpty) textBuf.writeln(note);
+    textBuf.writeln();
+    for (final w in _works) {
+      if (w.imagePath != null && File(w.imagePath!).existsSync()) {
+        files.add(XFile(w.imagePath!));
+      }
+      if (w.title != null) {
+        textBuf.write('「${w.title}」');
+        if (w.note != null && w.note!.isNotEmpty) textBuf.write(' - ${w.note}');
+        textBuf.writeln();
+      }
+    }
+    await Share.shareXFiles(files, text: textBuf.toString());
+  }
+
   Future<void> _editWork(HobbyWork w) async {
     final titleCtl = TextEditingController(text: w.title ?? '');
     final noteCtl  = TextEditingController(text: w.note ?? '');
@@ -990,6 +1113,12 @@ class _HobbyWorksPageState extends State<_HobbyWorksPage> {
       appBar: AppBar(
         title: Text('${widget.hobby.name} · 作品集'),
         actions: [
+          if (!_multiSelect)
+            IconButton(
+              icon: const Icon(Icons.share_outlined, size: 20),
+              tooltip: '分享全部作品',
+              onPressed: _works.isEmpty ? null : _shareAll,
+            ),
           IconButton(
             icon: Icon(_multiSelect ? Icons.close : Icons.checklist, size: 20),
             tooltip: _multiSelect ? '退出多选' : '多选',
@@ -1105,12 +1234,30 @@ class _HobbyWorksPageState extends State<_HobbyWorksPage> {
                             if (!_multiSelect)
                               Positioned(
                                 top: 0, right: 0,
-                                child: IconButton(
-                                  icon: Icon(Icons.close, size: 16, color: Colors.grey.shade500),
-                                  onPressed: () { if (w.id != null) _deleteWork(w.id!); },
-                                  tooltip: '删除',
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 28, height: 28,
+                                      child: IconButton(
+                                        icon: Icon(Icons.share_outlined, size: 14, color: Colors.blue.shade300),
+                                        onPressed: () => _shareWork(w),
+                                        tooltip: '分享',
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 28, height: 28,
+                                      child: IconButton(
+                                        icon: Icon(Icons.close, size: 16, color: Colors.grey.shade500),
+                                        onPressed: () { if (w.id != null) _deleteWork(w.id!); },
+                                        tooltip: '删除',
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                           ],

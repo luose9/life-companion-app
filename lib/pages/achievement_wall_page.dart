@@ -25,6 +25,36 @@ class _AchievementWallPageState extends State<AchievementWallPage> {
     if (mounted) setState(() { _completed = list; _loading = false; });
   }
 
+  Future<void> _deleteGoal(Goal g, int index) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除成就记录'),
+        content: Text('确定要删除「${g.title}」吗？\n此操作不可撤销。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    ) ?? false;
+    if (!confirm) {
+      // 用户取消，重建列表以恢复位置
+      setState(() {});
+      return;
+    }
+    setState(() => _completed.removeAt(index));
+    if (g.id != null) await GoalDao.deleteGoal(g.id!);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已删除「${g.title}」'), duration: const Duration(seconds: 2)),
+      );
+    }
+  }
+
   void _randomReview() {
     if (_completed.isEmpty) return;
     final g = _completed[Random().nextInt(_completed.length)];
@@ -109,7 +139,49 @@ class _AchievementWallPageState extends State<AchievementWallPage> {
                   itemCount: _completed.length,
                   itemBuilder: (ctx, i) {
                     final g = _completed[i];
-                    return _buildTimelineTile(g, i == 0, i == _completed.length - 1);
+                    final tile = _buildTimelineTile(g, i == 0, i == _completed.length - 1);
+                    return Dismissible(
+                      key: ValueKey(g.id ?? 'goal_$i'),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        margin: const EdgeInsets.only(left: 32, bottom: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade400,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 20),
+                        child: const Icon(Icons.delete_outline, color: Colors.white),
+                      ),
+                      confirmDismiss: (_) async {
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('删除成就记录'),
+                            content: Text('确定要删除「${g.title}」吗？\n此操作不可撤销。'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+                              ElevatedButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                                child: const Text('删除'),
+                              ),
+                            ],
+                          ),
+                        ) ?? false;
+                        return confirm;
+                      },
+                      onDismissed: (_) async {
+                        setState(() => _completed.removeAt(i));
+                        if (g.id != null) await GoalDao.deleteGoal(g.id!);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('已删除「${g.title}」'), duration: const Duration(seconds: 2)),
+                          );
+                        }
+                      },
+                      child: tile,
+                    );
                   },
                 ),
     );
@@ -147,7 +219,30 @@ class _AchievementWallPageState extends State<AchievementWallPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(g.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            g.title,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => _deleteGoal(
+                            g,
+                            _completed.indexWhere((item) => item.id == g.id),
+                          ),
+                          icon: const Icon(Icons.delete_outline),
+                          color: Colors.red.shade400,
+                          tooltip: '删除',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
                     if (g.description != null && g.description!.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),

@@ -10,10 +10,17 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
 
+  /// 供其他服务共用的 plugin 实例（避免多次初始化冲突）
+  FlutterLocalNotificationsPlugin get plugin => _plugin;
+
   Future<void> init() async {
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: android);
     await _plugin.initialize(settings, onDidReceiveNotificationResponse: _onNotificationResponse);
+
+    // 清理旧版本遗留的定时通知数据（防止 ScheduledNotificationBootReceiver
+    // 在系统广播时因 JSON 格式不兼容抛出 "Missing type parameter" 崩溃）
+    try { await _plugin.cancelAll(); } catch (_) {}
 
     if (Platform.isAndroid) {
       final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
@@ -78,6 +85,19 @@ class NotificationService {
           playSound: false,
           enableVibration: true,
           showBadge: true,
+        ),
+      );
+
+      // ── 专注计时通知渠道 ──
+      await androidPlugin?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          'focus_session_v1',
+          '专注计时',
+          description: '专注会话进行中，后台显示计时信息',
+          importance: Importance.low,
+          playSound: false,
+          enableVibration: false,
+          showBadge: false,
         ),
       );
 

@@ -11,6 +11,7 @@ import 'package:life_companion_app/pages/achievement_wall_page.dart';
 import 'package:life_companion_app/services/notification_service.dart';
 import 'package:life_companion_app/services/session_manager.dart';
 import 'package:life_companion_app/main.dart';
+import 'package:life_companion_app/services/draft_service.dart';
 
 class GoalsPage extends StatefulWidget {
   const GoalsPage({super.key});
@@ -143,6 +144,42 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
     final microCtls = [TextEditingController(), TextEditingController(), TextEditingController()];
     bool showSmartGuide = false;
 
+    // 草稿恢复
+    const draftKey = 'goal_add';
+    final draft = await DraftService.load(draftKey, requiredKeys: ['title', 'desc', 'meaning']);
+    final hasDraft = draft != null;
+    if (draft != null) {
+      titleCtl.text = draft['title'] ?? '';
+      descCtl.text = draft['desc'] ?? '';
+      meaningCtl.text = draft['meaning'] ?? '';
+      remindCtl.text = draft['remind'] ?? '';
+      difficulty = double.tryParse(draft['difficulty'] ?? '') ?? 5;
+      checkinFreq = int.tryParse(draft['checkinFreq'] ?? '') ?? 5;
+      level = draft['level'] ?? _viewLevel;
+      if (draft['micro0'] != null) microCtls[0].text = draft['micro0']!;
+      if (draft['micro1'] != null) microCtls[1].text = draft['micro1']!;
+      if (draft['micro2'] != null) microCtls[2].text = draft['micro2']!;
+      if (draft['startMs'] != null) { final ms = int.tryParse(draft['startMs']!); if (ms != null) startDate = DateTime.fromMillisecondsSinceEpoch(ms); }
+      if (draft['endMs'] != null) { final ms = int.tryParse(draft['endMs']!); if (ms != null) endDate = DateTime.fromMillisecondsSinceEpoch(ms); }
+      if (draft['remindH'] != null) remindTimeOfDay = TimeOfDay(hour: int.parse(draft['remindH']!), minute: int.parse(draft['remindM'] ?? '0'));
+    }
+
+    void saveDraft() => DraftService.save(draftKey, {
+      'title': titleCtl.text, 'desc': descCtl.text, 'meaning': meaningCtl.text,
+      'remind': remindCtl.text, 'difficulty': '$difficulty', 'checkinFreq': '$checkinFreq',
+      'level': level,
+      'micro0': microCtls[0].text, 'micro1': microCtls[1].text, 'micro2': microCtls[2].text,
+      if (startDate != null) 'startMs': '${startDate!.millisecondsSinceEpoch}',
+      if (endDate != null) 'endMs': '${endDate!.millisecondsSinceEpoch}',
+      if (remindTimeOfDay != null) 'remindH': '${remindTimeOfDay!.hour}',
+      if (remindTimeOfDay != null) 'remindM': '${remindTimeOfDay!.minute}',
+    });
+    titleCtl.addListener(saveDraft);
+    descCtl.addListener(saveDraft);
+    meaningCtl.addListener(saveDraft);
+    remindCtl.addListener(saveDraft);
+    for (final c in microCtls) c.addListener(saveDraft);
+
     // 获取上层目标列表
     final parentLevelIdx = _levels.indexOf(level) - 1;
     List<Goal> parentOptions = [];
@@ -165,6 +202,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (hasDraft) DraftService.banner(ctx),
                     // ── 层级选择 ──
                     const Text('目标层级', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     const SizedBox(height: 6),
@@ -180,6 +218,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                             level = _levels[i];
                             parentOptions = pOpts;
                             parentId = null;
+                            saveDraft();
                           });
                         },
                       );
@@ -197,7 +236,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                           const DropdownMenuItem(value: null, child: Text('不关联')),
                           ...parentOptions.map((p) => DropdownMenuItem(value: p.id, child: Text(p.title))),
                         ],
-                        onChanged: (v) => setS(() => parentId = v),
+                        onChanged: (v) => setS(() { parentId = v; saveDraft(); }),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -277,7 +316,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                               : difficulty > 7
                                   ? Colors.orange
                                   : Colors.blue,
-                          onChanged: (v) => setS(() => difficulty = v),
+                          onChanged: (v) => setS(() { difficulty = v; saveDraft(); }),
                         ),
                       ),
                       Text('${difficulty.round()}', style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -301,7 +340,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                           child: Slider(
                             value: checkinFreq.toDouble(),
                             min: 1, max: 7, divisions: 6,
-                            onChanged: (v) => setS(() => checkinFreq = v.round()),
+                            onChanged: (v) => setS(() { checkinFreq = v.round(); saveDraft(); }),
                           ),
                         ),
                         Text('$checkinFreq天/周', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
@@ -336,6 +375,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                           setS(() {
                             startDate = d;
                             if (endDate != null && endDate!.isBefore(d)) endDate = null;
+                            saveDraft();
                           });
                         }
                       }, child: const Text('选择')),
@@ -345,7 +385,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                       TextButton(onPressed: () async {
                         final first = startDate ?? DateTime.now();
                         final d = await showDatePicker(context: ctx, initialDate: first, firstDate: first, lastDate: DateTime(2100));
-                        if (d != null) setS(() => endDate = d);
+                        if (d != null) setS(() { endDate = d; saveDraft(); });
                       }, child: const Text('选择')),
                     ]),
 
@@ -354,17 +394,17 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                       Expanded(child: Text(remindTimeOfDay == null ? '提醒：未设置' : '提醒：${remindTimeOfDay!.format(ctx)}')),
                       TextButton(onPressed: () async {
                         final t = await showTimePicker(context: ctx, initialTime: remindTimeOfDay ?? TimeOfDay.now(), initialEntryMode: TimePickerEntryMode.input);
-                        if (t != null) setS(() => remindTimeOfDay = t);
+                        if (t != null) setS(() { remindTimeOfDay = t; saveDraft(); });
                       }, child: const Text('设置提醒')),
                     ]),
                     // ── 快捷提醒时间 ──
                     Wrap(spacing: 6, runSpacing: 4, children: [
-                      _QuickTimeChip(label: '7:00', time: const TimeOfDay(hour: 7, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() => remindTimeOfDay = t)),
-                      _QuickTimeChip(label: '8:00', time: const TimeOfDay(hour: 8, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() => remindTimeOfDay = t)),
-                      _QuickTimeChip(label: '9:00', time: const TimeOfDay(hour: 9, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() => remindTimeOfDay = t)),
-                      _QuickTimeChip(label: '12:00', time: const TimeOfDay(hour: 12, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() => remindTimeOfDay = t)),
-                      _QuickTimeChip(label: '18:00', time: const TimeOfDay(hour: 18, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() => remindTimeOfDay = t)),
-                      _QuickTimeChip(label: '21:00', time: const TimeOfDay(hour: 21, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() => remindTimeOfDay = t)),
+                      _QuickTimeChip(label: '7:00', time: const TimeOfDay(hour: 7, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() { remindTimeOfDay = t; saveDraft(); })),
+                      _QuickTimeChip(label: '8:00', time: const TimeOfDay(hour: 8, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() { remindTimeOfDay = t; saveDraft(); })),
+                      _QuickTimeChip(label: '9:00', time: const TimeOfDay(hour: 9, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() { remindTimeOfDay = t; saveDraft(); })),
+                      _QuickTimeChip(label: '12:00', time: const TimeOfDay(hour: 12, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() { remindTimeOfDay = t; saveDraft(); })),
+                      _QuickTimeChip(label: '18:00', time: const TimeOfDay(hour: 18, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() { remindTimeOfDay = t; saveDraft(); })),
+                      _QuickTimeChip(label: '21:00', time: const TimeOfDay(hour: 21, minute: 0), selected: remindTimeOfDay, onTap: (t) => setS(() { remindTimeOfDay = t; saveDraft(); })),
                     ]),
                   ],
                 ),
@@ -400,6 +440,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                     repeatRule: checkinFreq > 0 ? 'daily' : null,
                   );
                   final id = await GoalDao.insertGoal(goal);
+                  await DraftService.clear(draftKey);
                   if (remindTimeOfDay != null) {
                     final now = DateTime.now();
                     final next = DateTime(now.year, now.month, now.day, remindTimeOfDay!.hour, remindTimeOfDay!.minute);
@@ -422,6 +463,13 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
         },
       ),
     );
+    titleCtl.removeListener(saveDraft);
+    descCtl.removeListener(saveDraft);
+    meaningCtl.removeListener(saveDraft);
+    remindCtl.removeListener(saveDraft);
+    for (final c in microCtls) c.removeListener(saveDraft);
+    titleCtl.dispose(); descCtl.dispose(); meaningCtl.dispose(); remindCtl.dispose();
+    for (final c in microCtls) c.dispose();
   }
 
   String _fmtDate(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -587,17 +635,30 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                 : '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
             return InkWell(
               onTap: () async {
-                // 找到对应 goal 导航回专注页
-                if (mgr.goalId != null) {
-                  final goal = await GoalDao.getById(mgr.goalId!);
-                  if (goal != null && mounted) {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => FocusTimerPage(goal: goal),
+                if (mgr.goalId == null) return;
+                if (mgr.goalId == 0) {
+                  // 独立专注（来自专注模块），提示用户
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('此专注会话在专注模块中，请切换到「专注」页面查看'),
+                        duration: Duration(seconds: 2),
                       ),
                     );
                   }
+                  return;
+                }
+                // 目标专注：找到对应 goal 导航回计时页
+                // 若 DB 查不到（目标已删除），用 session 信息构造兜底对象
+                final goal = await GoalDao.getById(mgr.goalId!) ??
+                    Goal(id: mgr.goalId, title: mgr.goalTitle);
+                if (mounted) {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => FocusTimerPage(goal: goal),
+                    ),
+                  );
                 }
               },
               child: Container(

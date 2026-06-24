@@ -4,6 +4,7 @@ import 'package:life_companion_app/models/body_record.dart';
 import 'package:life_companion_app/main.dart';
 import 'dart:math';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:life_companion_app/services/draft_service.dart';
 
 class BodyPage extends StatefulWidget {
   const BodyPage({super.key});
@@ -90,10 +91,27 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
 
   // ── 睡眠记录 ──
   Future<void> _addSleep() async {
-    TimeOfDay? sleepTime;
-    TimeOfDay? wakeTime;
-    double quality = 5;
-    final noteCtl = TextEditingController();
+    const draftKey = 'body_sleep';
+    final draft = await DraftService.load(draftKey);
+    final hasDraft = draft != null;
+    TimeOfDay? sleepTime = draft?['sleepH'] != null
+        ? TimeOfDay(hour: int.parse(draft!['sleepH']!), minute: int.parse(draft['sleepM']!))
+        : null;
+    TimeOfDay? wakeTime = draft?['wakeH'] != null
+        ? TimeOfDay(hour: int.parse(draft!['wakeH']!), minute: int.parse(draft['wakeM']!))
+        : null;
+    double quality = double.tryParse(draft?['quality'] ?? '') ?? 5;
+    final noteCtl = TextEditingController(text: draft?['note'] ?? '');
+
+    void saveDraft() => DraftService.save(draftKey, {
+      if (sleepTime != null) 'sleepH': '${sleepTime!.hour}',
+      if (sleepTime != null) 'sleepM': '${sleepTime!.minute}',
+      if (wakeTime != null) 'wakeH': '${wakeTime!.hour}',
+      if (wakeTime != null) 'wakeM': '${wakeTime!.minute}',
+      'quality': '$quality',
+      'note': noteCtl.text,
+    });
+    noteCtl.addListener(saveDraft);
 
     await showDialog(
       context: context,
@@ -105,17 +123,18 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (hasDraft) DraftService.banner(ctx),
                 Row(children: [
                   Expanded(child: Text(sleepTime == null ? '入睡时间：未设置' : '入睡：${sleepTime!.format(ctx)}')),
                   TextButton(onPressed: () async {
                     final t = await showTimePicker(context: ctx, initialTime: const TimeOfDay(hour: 23, minute: 0), initialEntryMode: TimePickerEntryMode.input);
-                    if (t != null) setS(() => sleepTime = t);
+                    if (t != null) setS(() { sleepTime = t; saveDraft(); });
                   }, child: const Text('选择')),
                 ]),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   for (final qt in const [TimeOfDay(hour: 21, minute: 0), TimeOfDay(hour: 22, minute: 0), TimeOfDay(hour: 22, minute: 30), TimeOfDay(hour: 23, minute: 0), TimeOfDay(hour: 23, minute: 30), TimeOfDay(hour: 0, minute: 0)])
                     GestureDetector(
-                      onTap: () => setS(() => sleepTime = qt),
+                      onTap: () => setS(() { sleepTime = qt; saveDraft(); }),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
@@ -134,13 +153,13 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
                   Expanded(child: Text(wakeTime == null ? '起床时间：未设置' : '起床：${wakeTime!.format(ctx)}')),
                   TextButton(onPressed: () async {
                     final t = await showTimePicker(context: ctx, initialTime: const TimeOfDay(hour: 7, minute: 0), initialEntryMode: TimePickerEntryMode.input);
-                    if (t != null) setS(() => wakeTime = t);
+                    if (t != null) setS(() { wakeTime = t; saveDraft(); });
                   }, child: const Text('选择')),
                 ]),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   for (final qt in const [TimeOfDay(hour: 5, minute: 30), TimeOfDay(hour: 6, minute: 0), TimeOfDay(hour: 6, minute: 30), TimeOfDay(hour: 7, minute: 0), TimeOfDay(hour: 7, minute: 30), TimeOfDay(hour: 8, minute: 0), TimeOfDay(hour: 8, minute: 30)])
                     GestureDetector(
-                      onTap: () => setS(() => wakeTime = qt),
+                      onTap: () => setS(() { wakeTime = qt; saveDraft(); }),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
@@ -160,7 +179,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
                 Row(children: [
                   const Text('😴', style: TextStyle(fontSize: 16)),
                   Expanded(child: Slider(value: quality, min: 1, max: 10, divisions: 9,
-                      onChanged: (v) => setS(() => quality = v))),
+                      onChanged: (v) => setS(() { quality = v; saveDraft(); }))),
                   const Text('😊', style: TextStyle(fontSize: 16)),
                   Text(' ${quality.round()}', style: const TextStyle(fontWeight: FontWeight.bold)),
                 ]),
@@ -190,6 +209,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
                 sleepQuality: quality.round(),
                 note: noteCtl.text.trim().isEmpty ? null : noteCtl.text.trim(),
               ));
+              await DraftService.clear(draftKey);
               Navigator.pop(ctx);
               await _load();
             }, child: const Text('保存')),
@@ -197,13 +217,26 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
         ),
       ),
     );
+    noteCtl.removeListener(saveDraft);
+    noteCtl.dispose();
   }
 
   // ── 饮食记录 ──
   Future<void> _addDiet() async {
-    final contentCtl = TextEditingController();
-    String? feeling;
-    final noteCtl = TextEditingController();
+    const draftKey = 'body_diet';
+    final draft = await DraftService.load(draftKey);
+    final hasDraft = draft != null;
+    final contentCtl = TextEditingController(text: draft?['content'] ?? '');
+    String? feeling = (draft?['feeling'] != null && draft!['feeling']!.isNotEmpty) ? draft['feeling'] : null;
+    final noteCtl = TextEditingController(text: draft?['note'] ?? '');
+
+    void saveDraft() => DraftService.save(draftKey, {
+      'content': contentCtl.text,
+      'feeling': feeling ?? '',
+      'note': noteCtl.text,
+    });
+    contentCtl.addListener(saveDraft);
+    noteCtl.addListener(saveDraft);
 
     await showDialog(
       context: context,
@@ -215,6 +248,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (hasDraft) DraftService.banner(ctx),
                 TextField(controller: contentCtl,
                     decoration: const InputDecoration(labelText: '吃了什么', border: OutlineInputBorder(), isDense: true)),
                 const SizedBox(height: 10),
@@ -223,7 +257,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
                 Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: ['happy', 'neutral', 'uncomfortable'].map((f) {
                   final sel = feeling == f;
                   return GestureDetector(
-                    onTap: () => setS(() => feeling = sel ? null : f),
+                    onTap: () => setS(() { feeling = sel ? null : f; saveDraft(); }),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       decoration: BoxDecoration(
@@ -253,6 +287,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
                 dietFeeling: feeling,
                 note: noteCtl.text.trim().isEmpty ? null : noteCtl.text.trim(),
               ));
+              await DraftService.clear(draftKey);
               Navigator.pop(ctx);
               await _load();
             }, child: const Text('保存')),
@@ -260,12 +295,23 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
         ),
       ),
     );
+    contentCtl.removeListener(saveDraft);
+    noteCtl.removeListener(saveDraft);
+    contentCtl.dispose();
+    noteCtl.dispose();
   }
 
   // ── 健康记录 ──
   Future<void> _addHealth() async {
-    final healthCtl = TextEditingController();
-    final noteCtl = TextEditingController();
+    const draftKey = 'body_health';
+    final draft = await DraftService.load(draftKey);
+    final hasDraft = draft != null;
+    final healthCtl = TextEditingController(text: draft?['health'] ?? '');
+    final noteCtl = TextEditingController(text: draft?['note'] ?? '');
+
+    void saveDraft() => DraftService.save(draftKey, {'health': healthCtl.text, 'note': noteCtl.text});
+    healthCtl.addListener(saveDraft);
+    noteCtl.addListener(saveDraft);
 
     await showDialog(
       context: context,
@@ -275,6 +321,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (hasDraft) DraftService.banner(ctx),
               TextField(controller: healthCtl, maxLines: 2,
                   decoration: const InputDecoration(labelText: '身体状况', border: OutlineInputBorder(), isDense: true)),
               const SizedBox(height: 10),
@@ -292,12 +339,17 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
               healthNote: healthCtl.text.trim().isEmpty ? null : healthCtl.text.trim(),
               note: noteCtl.text.trim().isEmpty ? null : noteCtl.text.trim(),
             ));
+            await DraftService.clear(draftKey);
             Navigator.pop(ctx);
             await _load();
           }, child: const Text('保存')),
         ],
       ),
     );
+    healthCtl.removeListener(saveDraft);
+    noteCtl.removeListener(saveDraft);
+    healthCtl.dispose();
+    noteCtl.dispose();
   }
 
   // ── 食谱查询 / 转盘 ──

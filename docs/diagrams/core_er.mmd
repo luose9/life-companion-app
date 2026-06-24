@@ -1,0 +1,62 @@
+erDiagram
+    GOAL {
+      int id PK
+      string title
+      string level
+      int parent_id FK
+      int priority
+      int progress
+      string status
+    }
+    TASK_ITEM {
+      int id PK
+      int goal_id FK
+      string title
+      int done
+      int due_date
+    }
+    FOCUS_SESSION {
+      int id PK
+      int goal_id FK
+      string label
+      int start_time
+      int end_time
+      int duration_seconds
+    }
+    SCHEDULE {
+      int id PK
+      int goal_id FK
+      string title
+      int start_time
+      int end_time
+    }
+    CHECKIN_RECORD {
+      int id PK
+      int goal_id FK
+      int timestamp
+      string note
+    }
+    PERSON {
+      int id PK
+      string name
+    }
+    RELATIONSHIP_MOMENT {
+      int id PK
+      int person_id FK
+      string content
+      int timestamp
+    }
+    MILESTONE {
+      int id PK
+      string title
+      string category
+      int event_date
+    }
+
+    GOAL ||--o{ TASK_ITEM : has
+    GOAL ||--o{ FOCUS_SESSION : has
+    GOAL ||--o{ SCHEDULE : has
+    GOAL ||--o{ CHECKIN_RECORD : has
+    PERSON ||--o{ RELATIONSHIP_MOMENT : has
+
+    MILESTONE ||--o{ GOAL : relates_to

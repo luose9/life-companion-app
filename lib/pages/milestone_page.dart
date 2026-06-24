@@ -273,10 +273,49 @@ class _MilestonePageState extends State<MilestonePage> {
                 );
                 if (_multiSelect) return card;
                 return Dismissible(
-                  key: ValueKey(m.id), direction: DismissDirection.endToStart,
-                  background: Container(color: Colors.grey.shade300, alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 16), child: const Icon(Icons.close, color: Colors.white)),
-                  onDismissed: (_) async { if (m.id != null) await MilestoneDao.delete(m.id!); await _load(); },
+                  key: ValueKey(m.id),
+                  direction: DismissDirection.endToStart,
+                  background: Container(
+                    color: Colors.red.shade400,
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    child: const Icon(Icons.delete_outline, color: Colors.white),
+                  ),
+                  confirmDismiss: (_) async {
+                    return await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('确认删除'),
+                        content: Text('确定要删除「${m.title ?? '该里程碑'}」吗？\n此操作不可撤销。'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('取消'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.red,
+                                foregroundColor: Colors.white),
+                            child: const Text('删除'),
+                          ),
+                        ],
+                      ),
+                    ) ?? false;
+                  },
+                  onDismissed: (_) async {
+                    // 立即从本地列表移除，避免重建时 Dismissible key 冲突
+                    setState(() => _milestones.removeAt(i));
+                    if (m.id != null) await MilestoneDao.delete(m.id!);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('已删除「${m.title ?? '里程碑'}」'),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    }
+                  },
                   child: card,
                 );
               },

@@ -1,0 +1,10 @@
+flowchart LR
+  S([Start]) --> Create[Create / Resume Focus Session]
+  Create --> StartTimer[Start Timer]
+  StartTimer --> Running[Running]
+  Running --> Pause[Pause]
+  Pause --> Resume[Resume]
+  Resume --> Running
+  Running --> Stop[Stop / Complete]
+  Stop --> Persist[Persist FocusSession to DB via FocusSessionDao]
+  Persist --> Done([Done])

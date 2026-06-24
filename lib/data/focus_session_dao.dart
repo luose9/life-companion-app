@@ -20,4 +20,13 @@ class FocusSessionDao {
 
   static Future<int> delete(int id) =>
       DBProvider.db.delete('focus_sessions', id);
+
+  static Future<List<FocusSession>> getByDateRange(int fromMs, int toMs) async {
+    final db = await DBProvider.db.database;
+    final maps = await db.query('focus_sessions',
+        where: 'start_time >= ? AND start_time < ?',
+        whereArgs: [fromMs, toMs],
+        orderBy: 'start_time DESC');
+    return maps.map(FocusSession.fromMap).toList();
+  }
 }

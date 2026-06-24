@@ -1,6 +1,7 @@
 package com.example.life_companion_app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
@@ -11,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL_PRIVACY   = "life_companion/privacy"
     private val CHANNEL_WECHAT    = "life_companion/wechat_pay"
+    private val CHANNEL_WORKOUT   = "life_companion/workout_service"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -25,6 +27,42 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(true)
                 } else {
                     result.notImplemented()
+                }
+            }
+
+        // ── 运动前台服务控制 ──
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_WORKOUT)
+            .setMethodCallHandler { call, result ->
+                val svcIntent = Intent(this, WorkoutForegroundService::class.java)
+                when (call.method) {
+                    "start", "update" -> {
+                        svcIntent.action = if (call.method == "start")
+                            WorkoutForegroundService.ACTION_START
+                        else
+                            WorkoutForegroundService.ACTION_UPDATE
+                        svcIntent.putExtra(WorkoutForegroundService.EXTRA_TYPE,
+                            call.argument<String>("type") ?: "运动")
+                        svcIntent.putExtra(WorkoutForegroundService.EXTRA_TIME,
+                            call.argument<String>("time") ?: "00:00")
+                        svcIntent.putExtra(WorkoutForegroundService.EXTRA_DIST,
+                            call.argument<String>("dist") ?: "0.00")
+                        svcIntent.putExtra(WorkoutForegroundService.EXTRA_PACE,
+                            call.argument<String>("pace") ?: "--'--\"")
+                        svcIntent.putExtra(WorkoutForegroundService.EXTRA_PAUSED,
+                            call.argument<Boolean>("paused") ?: false)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(svcIntent)
+                        } else {
+                            startService(svcIntent)
+                        }
+                        result.success(true)
+                    }
+                    "stop" -> {
+                        svcIntent.action = WorkoutForegroundService.ACTION_STOP
+                        startService(svcIntent)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
                 }
             }
 

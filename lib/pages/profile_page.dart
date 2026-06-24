@@ -203,7 +203,11 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _exportData() async {
     setState(() => _exporting = true);
     try {
-      await DataExportService.exportAllAsJson();
+      final msg = await DataExportService.exportAllAsJson();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg)));
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -218,7 +222,11 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _exportFullBackup() async {
     setState(() => _fullExporting = true);
     try {
-      await DataExportService.exportFullBackup();
+      final msg = await DataExportService.exportFullBackup();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg)));
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
