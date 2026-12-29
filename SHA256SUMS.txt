@@ -1,0 +1,4 @@
+b3c772569f3e8929b63278bccc1c90492b72f7ad7904a143f4630d51fee63115  Life-Companion-1.1.0-preview-arm64-v8a.apk
+8ee18041160f507270c69e3b135c973b4ab63d7f70c8b77a738c882a6fb0ce7a  Life-Companion-1.1.0-preview-armeabi-v7a.apk
+7a0946ec045830be7c59e09b6491c0ec9a39d7b93a80f2e14bcd953e346658e0  Life-Companion-1.1.0-preview-universal.apk
+eae549a34475f59ec20d67436d793420f6278a82120c9b144676f8192179c971  Life-Companion-1.1.0-preview-x86_64.apk
