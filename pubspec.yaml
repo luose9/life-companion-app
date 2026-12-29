@@ -1,7 +1,7 @@
 name: life_companion_app
 description: A Flutter MVP for goal, mood, map/track, schedule and finance.
 publish_to: 'none'
-version: 0.1.0
+version: 1.1.0+2
 environment:
   sdk: '>=3.0.0 <4.0.0'
 

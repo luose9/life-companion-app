@@ -387,7 +387,7 @@ class _ProfilePageState extends State<ProfilePage> {
     showAboutDialog(
       context: context,
       applicationName: 'Life Companion',
-      applicationVersion: '1.0.0',
+      applicationVersion: '1.1.0',
       applicationIcon:
           const Icon(Icons.self_improvement, size: 48, color: Colors.blue),
       children: const [
@@ -1100,7 +1100,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
                   const SizedBox(height: 24),
                   Center(
-                    child: Text('Life Companion v1.0.0',
+                    child: Text('Life Companion v1.1.0',
                         style: TextStyle(
                             fontSize: 12, color: Colors.grey.shade400)),
                   ),
