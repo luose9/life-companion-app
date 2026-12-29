@@ -31,6 +31,7 @@ abstract class _Session extends ChangeNotifier {
 
   void stopSession() {
     startTime = null;
+    _clock.stop();
     _clock.reset();
     pauseSession();
   }
