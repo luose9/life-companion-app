@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/goal_dao.dart';
@@ -92,18 +93,10 @@ class _AchievementWallPageState extends State<AchievementWallPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _completed.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.emoji_events_outlined, size: 64, color: Colors.grey.shade300),
-                      const SizedBox(height: 12),
-                      Text('还没有完成的目标', style: TextStyle(color: Colors.grey.shade500, fontSize: 15)),
-                      const SizedBox(height: 4),
-                      Text('每一个小目标都值得被记录 🌱', style: TextStyle(color: Colors.grey.shade400, fontSize: 13)),
-                    ],
-                  ),
-                )
+              ? FirstAction(
+                    Icons.emoji_events_outlined, '给成长留个位置',
+                    '完成的目标会自动出现在这里。',
+                  )
               : ListView.builder(
                   padding: const EdgeInsets.all(12),
                   itemCount: _completed.length,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/first_action.dart';
 import 'package:life_companion_app/models/goal.dart';
 import 'package:life_companion_app/models/task.dart';
 import 'package:life_companion_app/data/task_dao.dart';
@@ -84,19 +85,23 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.goal.description ?? '', style: const TextStyle(fontSize: 16)),
+            if (widget.goal.description?.isNotEmpty == true) Text(widget.goal.description!),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 16, crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('进度: ${widget.goal.progress}%', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ElevatedButton.icon(onPressed: _addTask, icon: const Icon(Icons.add), label: const Text('新增子任务')),
               ],
             ),
+            LinearProgressIndicator(
+              value: (widget.goal.progress / 100).clamp(0.0, 1.0).toDouble(),
+              semanticsLabel: '目标进度',
+            ),
             const SizedBox(height: 8),
             Expanded(
               child: _tasks.isEmpty
-                  ? const Center(child: Text('暂无子任务'))
+                  ? FirstAction(Icons.route_outlined, '从哪一步开始？', '试着把目标拆成一个现在就能做的动作。', label: '写下第一步', onTap: _addTask)
                   : ListView.builder(
                       itemCount: _tasks.length,
                       itemBuilder: (context, idx) {

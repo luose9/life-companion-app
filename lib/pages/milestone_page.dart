@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/milestone_dao.dart';
 import 'package:life_companion_app/models/milestone.dart';
@@ -198,13 +199,11 @@ class _MilestonePageState extends State<MilestonePage> {
             ),
           Expanded(
             child: _milestones.isEmpty
-          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.timeline_outlined, size: 48, color: Colors.grey.shade300),
-              const SizedBox(height: 8),
-              Text('还没有里程碑记录', style: TextStyle(color: Colors.grey.shade500)),
-              const SizedBox(height: 4),
-              Text('人生的每个重要时刻都值得被铭记', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-            ]))
+          ? FirstAction(
+                    Icons.landscape_outlined, '想记住哪一天？',
+                    '第一次尝试、一次告别，或一个平凡的转折。',
+                    label: '记录里程碑', onTap: _addMilestone,
+                  )
           : ListView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               itemCount: _milestones.length,
@@ -241,7 +240,7 @@ class _MilestonePageState extends State<MilestonePage> {
                         // 内容卡片
                         Expanded(
                           child: Card(
-                            color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+                            color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
                             margin: const EdgeInsets.only(bottom: 12),
                             child: Padding(
                               padding: const EdgeInsets.all(12),

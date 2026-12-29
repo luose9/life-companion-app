@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/transaction_dao.dart';
 import 'package:life_companion_app/models/transaction.dart';
@@ -799,18 +800,11 @@ class _FinancePageState extends State<FinancePage>
   // ── Tab1: 明细 ──
   Widget _buildDetailTab() {
     if (_month.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.receipt_long, size: 48, color: Colors.grey.shade300),
-            const SizedBox(height: 8),
-            Text('本月暂无记录', style: TextStyle(color: Colors.grey.shade500)),
-            const SizedBox(height: 4),
-            Text('点击右下角 + 开始记录', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-          ],
-        ),
-      );
+      return FirstAction(
+                    Icons.receipt_long_outlined, '本月还没有账单',
+                    '从最近的一笔开始，金额就够了。',
+                    label: '记一笔', onTap: () => _showDialog(),
+                  );
     }
     return ListView.builder(
       itemCount: _month.length,
@@ -819,7 +813,7 @@ class _FinancePageState extends State<FinancePage>
         final isExpense = t.type == 'expense';
         final isSelected = t.id != null && _selectedIds.contains(t.id);
         Widget tile = Card(
-          color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+          color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
           margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
           child: InkWell(
             onLongPress: () {
@@ -944,7 +938,7 @@ class _FinancePageState extends State<FinancePage>
         // 消费概况（纯事实）
         Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: Theme.of(context).colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(8)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1059,14 +1053,14 @@ class _FinancePageState extends State<FinancePage>
         // ── 消费建议（纯事实，无指责） ──
         Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(color: Theme.of(context).colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(10)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('💡 小小观察', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 6),
               if (happyCount > regretCount)
-                const Text('这个月大部分消费都让你感到开心，很棒', style: TextStyle(fontSize: 12))
+                const Text('已记录感受的消费里，开心的次数比后悔多。', style: TextStyle(fontSize: 12))
               else if (regretCount > happyCount && regretCount > 0)
                 const Text('这个月有一些让你后悔的消费，也许下次可以给自己一个"冷静期"', style: TextStyle(fontSize: 12))
               else

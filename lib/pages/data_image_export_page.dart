@@ -26,6 +26,7 @@ class _DataImageExportPageState extends State<DataImageExportPage> {
   int _styleIndex = 0;
   bool _sharing = false;
 
+  bool _anonymous = true;
   static const _styleNames = ['卡片风格', '极简风格', '渐变风格'];
 
   static const Map<String, String> _labels = {
@@ -45,9 +46,14 @@ class _DataImageExportPageState extends State<DataImageExportPage> {
     try {
       final boundary = _repaintKey.currentContext!.findRenderObject()
           as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      final bytes = byteData!.buffer.asUint8List();
+      final image = await boundary.toImage(pixelRatio: 2.0);
+      final Uint8List bytes;
+      try {
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        bytes = data!.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
       final dir = await getTemporaryDirectory();
       final file = File(
           '${dir.path}/life_companion_${DateTime.now().millisecondsSinceEpoch}.png');
@@ -90,10 +96,15 @@ class _DataImageExportPageState extends State<DataImageExportPage> {
       ),
       body: Column(
         children: [
+          SwitchListTile(
+            title: const Text('隐藏昵称和加入日期'),
+            value: _anonymous,
+            onChanged: _sharing ? null : (value) => setState(() => _anonymous = value),
+          ),
           // 风格选择
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Row(
+            child: Wrap(
               children: List.generate(_styleNames.length, (i) {
                 final selected = _styleIndex == i;
                 return Padding(
@@ -167,7 +178,7 @@ class _DataImageExportPageState extends State<DataImageExportPage> {
           const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
-            child: Text('${widget.userName} · ${widget.joinDate}',
+            child: Text('${(_anonymous ? '我的生活' : widget.userName)} · ${(_anonymous ? '个人回顾' : widget.joinDate)}',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
           ),
           const SizedBox(height: 16),
@@ -238,13 +249,13 @@ class _DataImageExportPageState extends State<DataImageExportPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(widget.userName,
+          Text((_anonymous ? '我的生活' : widget.userName),
               style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w300,
                   letterSpacing: 2)),
           const SizedBox(height: 2),
-          Text(widget.joinDate,
+          Text((_anonymous ? '个人回顾' : widget.joinDate),
               style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
           const SizedBox(height: 20),
           Text('$_total',
@@ -306,7 +317,7 @@ class _DataImageExportPageState extends State<DataImageExportPage> {
           Row(children: [
             const Icon(Icons.self_improvement, color: Colors.white70, size: 24),
             const SizedBox(width: 8),
-            Text(widget.userName,
+            Text((_anonymous ? '我的生活' : widget.userName),
                 style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -315,7 +326,7 @@ class _DataImageExportPageState extends State<DataImageExportPage> {
           const SizedBox(height: 2),
           Align(
             alignment: Alignment.centerLeft,
-            child: Text(widget.joinDate,
+            child: Text((_anonymous ? '个人回顾' : widget.joinDate),
                 style: const TextStyle(
                     color: Colors.white60, fontSize: 11)),
           ),

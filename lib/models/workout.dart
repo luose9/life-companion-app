@@ -5,6 +5,7 @@ class Workout {
   int? startTime;    // ms since epoch
   int? endTime;
   double? distanceKm;
+  int? activeMs;
   int? steps;
   int? calories;
   String? note;
@@ -21,6 +22,7 @@ class Workout {
     this.endTime,
     this.distanceKm,
     this.steps,
+    this.activeMs,
     this.calories,
     this.note,
     this.routeJson,
@@ -31,6 +33,7 @@ class Workout {
   });
 
   int get durationMinutes {
+    if (activeMs != null) return (activeMs! / 60000).round();
     if (startTime == null || endTime == null) return 0;
     return ((endTime! - startTime!) / 60000).round();
   }
@@ -41,6 +44,7 @@ class Workout {
         startTime: m['start_time'] as int?,
         endTime: m['end_time'] as int?,
         distanceKm: (m['distance_km'] as num?)?.toDouble(),
+        activeMs: m['active_ms'] as int?,
         steps: m['steps'] as int?,
         calories: m['calories'] as int?,
         note: m['note'] as String?,
@@ -57,6 +61,7 @@ class Workout {
         'start_time': startTime,
         'end_time': endTime,
         'distance_km': distanceKm,
+        'active_ms': activeMs,
         'steps': steps,
         'calories': calories,
         'note': note,

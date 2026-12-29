@@ -1,30 +1,32 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:life_companion_app/main.dart';
+import 'package:life_companion_app/widgets/companion_theme.dart';
+import 'package:life_companion_app/widgets/first_action.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
-  });
+  for (final brightness in Brightness.values) {
+    testWidgets('小屏大字下可以操作空页面 $brightness', (tester) async {
+      var count = 0;
+      await tester.pumpWidget(MaterialApp(
+        theme: companionTheme(brightness),
+        home: Scaffold(
+          body: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: SizedBox(
+              width: 280, height: 200,
+              child: FirstAction(Icons.spa_outlined, '现在是什么感受？',
+                  '可以点上方表情，也可以慢慢写下来。',
+                  label: '详细记录', onTap: () => count++),
+            ),
+          ),
+        ),
+      ));
+      final button = find.text('详细记录');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      expect(count, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

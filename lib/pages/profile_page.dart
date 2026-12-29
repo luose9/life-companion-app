@@ -441,14 +441,15 @@ class _ProfilePageState extends State<ProfilePage> {
           SliverAppBar(
             expandedHeight: 220,
             pinned: true,
-            backgroundColor: Colors.blue.shade700,
+            backgroundColor: const Color(0xff164e49),
+            foregroundColor: Colors.white,
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Colors.blue.shade800, Colors.indigo.shade600],
+                    colors: const [Color(0xff164e49), Color(0xff397866)],
                   ),
                 ),
                 child: Column(
@@ -494,7 +495,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Text(_name,
+                    Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                             color: Colors.white,
                             fontSize: 20,
@@ -1182,7 +1183,7 @@ class _CountChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.blue.shade50,
+        color: Theme.of(context).colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(

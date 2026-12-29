@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/gratitude_dao.dart';
@@ -219,13 +220,11 @@ class _GratitudePageState extends State<GratitudePage> with SingleTickerProvider
 
   Widget _buildList(List<Gratitude> items, String type) {
     if (items.isEmpty) {
-      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(type == 'joy' ? Icons.wb_sunny_outlined : Icons.favorite_border, size: 48, color: Colors.grey.shade300),
-        const SizedBox(height: 8),
-        Text(type == 'joy' ? '还没有小确幸记录' : '还没有感恩记录', style: TextStyle(color: Colors.grey.shade500)),
-        const SizedBox(height: 4),
-        Text('点击 + 开始记录生活中的美好', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-      ]));
+      return FirstAction(
+                    Icons.wb_sunny_outlined, type == 'joy' ? '今天的小确幸' : '想感谢谁或什么？',
+                    '有想法时再写，一句话就够了。',
+                    label: '写一句', onTap: () => _addRecord(type),
+                  );
     }
     return ListView.builder(
       padding: const EdgeInsets.all(8),
@@ -234,7 +233,7 @@ class _GratitudePageState extends State<GratitudePage> with SingleTickerProvider
         final g = items[i];
         final isSelected = g.id != null && _selectedIds.contains(g.id);
         Widget card = Card(
-          color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+          color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
           child: InkWell(
             onLongPress: () {
               if (!_multiSelect && g.id != null) {

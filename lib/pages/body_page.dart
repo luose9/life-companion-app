@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/body_record_dao.dart';
 import 'package:life_companion_app/models/body_record.dart';
@@ -609,7 +610,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
   }
 
   Widget _buildSleepList() {
-    if (_sleeps.isEmpty) return _emptyState('还没有睡眠记录', '点击 + 开始记录你的睡眠');
+    if (_sleeps.isEmpty) return FirstAction(Icons.bedtime_outlined, '昨晚睡得怎样？', '记录入睡和醒来的时间，也可以写下醒来时的感受。', label: '记录睡眠', onTap: _addSleep);
     return ListView.builder(
       padding: const EdgeInsets.all(8),
       itemCount: _sleeps.length,
@@ -617,7 +618,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
         final r = _sleeps[i];
         final isSelected = r.id != null && _selectedIds.contains(r.id);
         return Card(
-          color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+          color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
           child: InkWell(
             onLongPress: () { if (!_multiSelect && r.id != null) { setState(() { _multiSelect = true; _selectedIds.add(r.id!); }); globalCancelMultiSelect = () => setState(() { _multiSelect = false; _selectedIds.clear(); globalCancelMultiSelect = null; }); } },
             onTap: _multiSelect ? () { if (r.id == null) return; setState(() { if (_selectedIds.contains(r.id)) _selectedIds.remove(r.id); else _selectedIds.add(r.id!); }); } : null,
@@ -644,7 +645,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
   }
 
   Widget _buildDietList() {
-    if (_diets.isEmpty) return _emptyState('还没有饮食记录', '记录让你开心和不舒服的食物');
+    if (_diets.isEmpty) return FirstAction(Icons.restaurant_outlined, '记住一顿饭', '留意吃过什么，以及吃完后的身体感受。', label: '记录饮食', onTap: _addDiet);
     return ListView.builder(
       padding: const EdgeInsets.all(8),
       itemCount: _diets.length,
@@ -652,7 +653,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
         final r = _diets[i];
         final isSelected = r.id != null && _selectedIds.contains(r.id);
         return Card(
-          color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+          color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
           child: InkWell(
             onLongPress: () { if (!_multiSelect && r.id != null) { setState(() { _multiSelect = true; _selectedIds.add(r.id!); }); globalCancelMultiSelect = () => setState(() { _multiSelect = false; _selectedIds.clear(); globalCancelMultiSelect = null; }); } },
             onTap: _multiSelect ? () { if (r.id == null) return; setState(() { if (_selectedIds.contains(r.id)) _selectedIds.remove(r.id); else _selectedIds.add(r.id!); }); } : null,
@@ -676,7 +677,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
   }
 
   Widget _buildHealthList() {
-    if (_health.isEmpty) return _emptyState('还没有健康记录', '记录你的身体状况');
+    if (_health.isEmpty) return FirstAction(Icons.favorite_border, '听听身体的感受', '写下今天的变化，方便以后回看。', label: '写健康笔记', onTap: _addHealth);
     return ListView.builder(
       padding: const EdgeInsets.all(8),
       itemCount: _health.length,
@@ -684,7 +685,7 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
         final r = _health[i];
         final isSelected = r.id != null && _selectedIds.contains(r.id);
         return Card(
-          color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+          color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
           child: InkWell(
             onLongPress: () { if (!_multiSelect && r.id != null) { setState(() { _multiSelect = true; _selectedIds.add(r.id!); }); globalCancelMultiSelect = () => setState(() { _multiSelect = false; _selectedIds.clear(); globalCancelMultiSelect = null; }); } },
             onTap: _multiSelect ? () { if (r.id == null) return; setState(() { if (_selectedIds.contains(r.id)) _selectedIds.remove(r.id); else _selectedIds.add(r.id!); }); } : null,
@@ -706,14 +707,4 @@ class _BodyPageState extends State<BodyPage> with SingleTickerProviderStateMixin
       },
     );
   }
-
-  Widget _emptyState(String title, String sub) => Center(
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.favorite_border, size: 48, color: Colors.grey.shade300),
-      const SizedBox(height: 8),
-      Text(title, style: TextStyle(color: Colors.grey.shade500)),
-      const SizedBox(height: 4),
-      Text(sub, style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-    ]),
-  );
 }

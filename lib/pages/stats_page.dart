@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'review_page.dart';
 import 'package:life_companion_app/data/goal_dao.dart';
 import 'package:life_companion_app/data/mood_dao.dart';
 import 'package:life_companion_app/data/workout_dao.dart';
@@ -246,6 +247,16 @@ class _StatsPageState extends State<StatsPage> {
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         children: [
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.history_rounded),
+              title: const Text('回看最近七天'),
+              subtitle: const Text('按日期查看心情、运动和随想'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const ReviewPage())),
+            ),
+          ),
           // ── 月份切换 ──────────────────────────────────────
           Row(
             mainAxisAlignment: MainAxisAlignment.center,

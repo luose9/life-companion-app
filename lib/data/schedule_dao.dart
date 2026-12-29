@@ -45,12 +45,12 @@ class ScheduleDao {
 
   /// Postpone: move to tomorrow
   static Future<void> postponeToTomorrow(Schedule s) async {
-    if (s.startTime != null) {
-      s.startTime = s.startTime! + 86400000;
-    }
-    if (s.endTime != null) {
-      s.endTime = s.endTime! + 86400000;
-    }
+    final now = DateTime.now();
+    final old = DateTime.fromMillisecondsSinceEpoch(s.startTime!);
+    final next = DateTime(now.year, now.month, now.day + 1, old.hour, old.minute);
+    final delta = next.millisecondsSinceEpoch - s.startTime!;
+    s.startTime = next.millisecondsSinceEpoch;
+    if (s.endTime != null) s.endTime = s.endTime! + delta;
     s.status = 'postponed';
     await updateSchedule(s);
   }

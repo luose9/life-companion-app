@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/goal_dao.dart';
@@ -9,7 +10,7 @@ import 'package:life_companion_app/pages/focus_timer_page.dart';
 import 'package:life_companion_app/pages/focus_stats_page.dart';
 import 'package:life_companion_app/pages/achievement_wall_page.dart';
 import 'package:life_companion_app/services/notification_service.dart';
-import 'package:life_companion_app/services/session_manager.dart';
+import 'package:life_companion_app/services/activity_sessions.dart';
 import 'package:life_companion_app/main.dart';
 
 class GoalsPage extends StatefulWidget {
@@ -671,20 +672,11 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
         // ── 目标列表 ──
         Expanded(
           child: _filtered.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.flag_outlined, size: 48, color: Colors.grey.shade300),
-                      const SizedBox(height: 8),
-                      Text('还没有${Goal.levelLabels[_viewLevel]}',
-                          style: TextStyle(color: Colors.grey.shade500)),
-                      const SizedBox(height: 4),
-                      Text('点击右上角 + 开始吧',
-                          style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-                    ],
-                  ),
-                )
+              ? FirstAction(
+                    Icons.flag_outlined, '给自己一个小方向',
+                    '选一件这段时间愿意尝试的事。',
+                    label: '添加目标', onTap: _showAddDialog,
+                  )
               : ListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   itemCount: _filtered.length,
@@ -696,7 +688,7 @@ class _GoalsPageState extends State<GoalsPage> with SingleTickerProviderStateMix
                         ? (jsonDecode(g.microActions!) as List).cast<String>()
                         : <String>[];
                     return Card(
-                      color: _multiSelect && isSelected ? Colors.blue.shade50 : (isPaused ? Colors.grey.shade100 : null),
+                      color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : (isPaused ? Theme.of(context).colorScheme.surfaceContainerHighest : null),
                       child: InkWell(
                         onLongPress: () {
                           if (!_multiSelect && g.id != null) {

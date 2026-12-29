@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/focus_session_dao.dart';
 import 'package:life_companion_app/models/focus_session.dart';
@@ -92,9 +93,10 @@ class _FocusStatsPageState extends State<FocusStatsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('专注统计')),
       body: _sessions.isEmpty
-          ? const Center(
-              child: Text('暂无专注记录\n在目标卡片中点击专注开始',
-                  textAlign: TextAlign.center))
+          ? FirstAction(
+                    Icons.timer_outlined, '还没有专注记录',
+                    '在目标卡片里选择专注，结束后就能在这里回看。',
+                  )
           : SingleChildScrollView(
               padding: const EdgeInsets.all(12),
               child: Column(

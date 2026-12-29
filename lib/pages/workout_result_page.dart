@@ -49,7 +49,7 @@ class WorkoutResultPage extends StatelessWidget {
 
   String _fmtDuration(int? startMs, int? endMs) {
     if (startMs == null || endMs == null) return '--:--:--';
-    final d = Duration(milliseconds: endMs - startMs);
+    final d = Duration(milliseconds: workout.activeMs ?? (endMs - startMs));
     final h = d.inHours;
     final m = d.inMinutes % 60;
     final s = d.inSeconds % 60;
@@ -63,10 +63,11 @@ class WorkoutResultPage extends StatelessWidget {
         distKm <= 0) {
       return "--'--\"";
     }
-    final totalMin = (endMs - startMs) / 60000.0;
+    final totalMin = (workout.activeMs ?? (endMs - startMs)) / 60000.0;
     final paceMin = totalMin / distKm;
-    final min = paceMin.floor();
-    final sec = ((paceMin - min) * 60).round();
+    final seconds = (paceMin * 60).round();
+    final min = seconds ~/ 60;
+    final sec = seconds % 60;
     return "${min.toString().padLeft(2, '0')}'${sec.toString().padLeft(2, '0')}\"";
   }
 
@@ -77,10 +78,10 @@ class WorkoutResultPage extends StatelessWidget {
     final bounds = _bounds;
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(workout.type),
-        backgroundColor: Colors.green,
+        backgroundColor: const Color(0xff16534d),
         foregroundColor: Colors.white,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -93,7 +94,7 @@ class WorkoutResultPage extends StatelessWidget {
             // ── 距离头部 ──
             Container(
               width: double.infinity,
-              color: Colors.green,
+              color: const Color(0xff16534d),
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,7 +170,7 @@ class WorkoutResultPage extends StatelessWidget {
             else
               Container(
                 height: 120,
-                color: Colors.grey.shade200,
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
                 child: const Center(
                     child: Text('无GPS轨迹数据',
                         style: TextStyle(color: Colors.grey))),
@@ -198,7 +199,7 @@ class WorkoutResultPage extends StatelessWidget {
                               workout.distanceKm),
                           Icons.speed),
                       _StatTile(
-                          '运动消耗',
+                          '估算消耗',
                           '${workout.calories ?? 0}千卡',
                           Icons.local_fire_department),
                     ],

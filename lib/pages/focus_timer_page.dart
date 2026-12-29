@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_companion_app/models/goal.dart';
 import 'package:life_companion_app/models/focus_session.dart';
 import 'package:life_companion_app/data/focus_session_dao.dart';
-import 'package:life_companion_app/services/session_manager.dart';
+import 'package:life_companion_app/services/activity_sessions.dart';
 
 class FocusTimerPage extends StatefulWidget {
   final Goal goal;
@@ -119,10 +119,10 @@ class _FocusTimerPageState extends State<FocusTimerPage> {
         final elapsed = isMySession ? _mgr.elapsed : Duration.zero;
 
         return Scaffold(
-          backgroundColor: const Color(0xFF1A1A2E),
+          backgroundColor: const Color(0xff102523),
           appBar: AppBar(
             title: Text('专注 · ${widget.goal.title}'),
-            backgroundColor: const Color(0xFF16213E),
+            backgroundColor: const Color(0xff102523),
             foregroundColor: Colors.white,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),
@@ -189,14 +189,14 @@ class _FocusTimerPageState extends State<FocusTimerPage> {
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: (isMySession && !_mgr.isPaused)
-                          ? Colors.amber
+                          ? const Color(0xff8cddbd)
                           : Colors.white24,
                       width: 4,
                     ),
                     boxShadow: (isMySession && !_mgr.isPaused)
                         ? [
                             BoxShadow(
-                                color: Colors.amber.withOpacity(0.2),
+                                color: const Color(0x3044bf9d),
                                 blurRadius: 30,
                                 spreadRadius: 5)
                           ]
@@ -206,7 +206,7 @@ class _FocusTimerPageState extends State<FocusTimerPage> {
                     child: Text(
                       _fmtDuration(elapsed),
                       style: const TextStyle(
-                        fontSize: 48,
+                        fontSize: 40,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                         fontFamily: 'monospace',

@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -472,7 +473,7 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
       case 'gif':
         return ClipRRect(
           borderRadius: BorderRadius.circular(8),
-          child: Image.file(File(path), height: h, fit: BoxFit.cover),
+          child: Image.file(File(path), cacheHeight: (h * 2).ceil(), height: h, fit: BoxFit.cover),
         );
       case 'video':
         return Container(
@@ -660,18 +661,11 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
           ),
         Expanded(
           child: _filtered.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.palette_outlined, size: 48, color: Colors.grey.shade300),
-                      const SizedBox(height: 8),
-                      Text('还没有爱好', style: TextStyle(color: Colors.grey.shade500)),
-                      const SizedBox(height: 4),
-                      Text('去"探索"页面找找灵感吧 🌈', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-                    ],
-                  ),
-                )
+              ? FirstAction(
+                    Icons.palette_outlined, '有什么想试试？',
+                    '从好奇开始，在探索页也能找到灵感。',
+                    label: '添加爱好', onTap: () => _showAddDialog(),
+                  )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                   itemCount: _filtered.length,
@@ -679,7 +673,7 @@ class _HobbyPageState extends State<HobbyPage> with SingleTickerProviderStateMix
                     final h = _filtered[i];
                     final isSelected = h.id != null && _selectedIds.contains(h.id);
                     return Card(
-                      color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+                      color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
                       child: InkWell(
                         onLongPress: () {
                           if (!_multiSelect && h.id != null) {
@@ -1029,17 +1023,9 @@ class _HobbyWorksPageState extends State<_HobbyWorksPage> {
             ),
           Expanded(
             child: _works.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.photo_library_outlined, size: 48, color: Colors.grey.shade300),
-                        const SizedBox(height: 8),
-                        Text('还没有作品', style: TextStyle(color: Colors.grey.shade500)),
-                        const SizedBox(height: 4),
-                        Text('享受过程，作品会自然而来 🌱', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-                      ],
-                    ),
+                ? FirstAction(
+                    Icons.photo_library_outlined, '留下练习的痕迹',
+                    '在爱好卡片里选择「记录作品」，草稿也可以。',
                   )
                 : GridView.builder(
                     padding: const EdgeInsets.all(8),
@@ -1070,7 +1056,7 @@ class _HobbyWorksPageState extends State<_HobbyWorksPage> {
                           children: [
                             Card(
                               clipBehavior: Clip.antiAlias,
-                              color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+                              color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -1132,7 +1118,7 @@ class _HobbyWorksPageState extends State<_HobbyWorksPage> {
     switch (type) {
       case 'image':
       case 'gif':
-        return Image.file(File(w.imagePath!), fit: BoxFit.cover, width: double.infinity);
+        return Image.file(File(w.imagePath!), cacheWidth: 480, fit: BoxFit.cover, width: double.infinity);
       case 'video':
         return Container(
           color: Colors.grey.shade200,

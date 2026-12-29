@@ -37,7 +37,7 @@
 - **SQLite** (sqflite) — 本地数据持久化
 - **flutter_local_notifications** — 定时提醒
 - **flutter_map** + geolocator — 地图与 GPS 追踪
-- **cached_network_image** + http — 媒体搜索（豆瓣/iTunes/OpenLibrary）
+- **http** + 本地封面缓存 — 媒体搜索（豆瓣/iTunes/OpenLibrary）
 - **local_auth** — 生物识别应用锁
 - **share_plus** / file_picker / image_picker — 分享与文件管理
 
@@ -83,3 +83,17 @@ lib/
 ## 📄 License
 
 本项目仅供个人使用和学习参考。
+
+### Android 分架构打包
+
+在已安装 Flutter 和 Android SDK 的环境中运行 `bash tool/build_android.sh`。
+脚本运行测试，按 CPU 架构分别打包并输出每个 APK 的字节数。多数新款安卓手机使用
+`build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`。只安装符合设备架构的一个 APK。
+当前 release 沿用项目的调试签名。正式分发前需配置并保管自己的发布签名。
+升级已有安装时须保持原签名，避免因卸载丢失本地数据。
+
+### 本地空间与分享
+
+侧栏的「清理图片缓存」只处理图片内存缓存、下载的娱乐封面和超过一天的临时分享图。
+封面缓存按写入时间保留较新的文件，目标上限 24 MiB。用户作品、头像、运动路线和数据库不会被此功能清除。
+数据图片默认隐藏昵称和加入日期，分享前仍请确认图上的统计信息。

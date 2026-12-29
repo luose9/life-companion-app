@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:life_companion_app/services/session_manager.dart';
+import 'package:life_companion_app/services/activity_sessions.dart';
 import 'package:life_companion_app/data/workout_dao.dart';
 import 'package:life_companion_app/models/workout.dart';
 import 'package:life_companion_app/pages/workout_result_page.dart';
@@ -62,34 +62,62 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
   // ── 开始：委托给单例管理器 ──
   Future<void> _start() async {
     final ok = await _checkPermission();
-    if (!ok) return;
+    if (!ok || !mounted) return;
     await _mgr.startSession(widget.workoutType);
   }
 
   void _pause() => _mgr.pauseSession();
-  void _resume() => _mgr.resumeSession();
+  void _resume() {
+    if (!_saving) _mgr.resumeSession();
+  }
+
+  bool _saving = false;
 
   // ── 结束并保存 ──
   Future<void> _finish() async {
-    // 先读取数据，再停止（stopSession 会清空数据）
+    if (_saving || !_mgr.isActive) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('结束并保存这次运动？'),
+        content: Text('${_mgr.distanceKm.toStringAsFixed(2)} 公里 · ${_fmtDuration(_mgr.elapsed)}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('返回')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('结束并保存')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _saving || !_mgr.isActive) return;
+    _saving = true;
+    if (!_mgr.isPaused) _mgr.pauseSession();
     final startTime = _mgr.startTime;
     final distanceKm = _mgr.distanceKm;
     final calories = _mgr.caloriesBurned;
     final routePoints = List<Map<String, dynamic>>.from(_mgr.routePoints);
     final type = _mgr.workoutType;
 
-    _mgr.stopSession();
-
     final w = Workout(
       type: type,
+      activeMs: _mgr.elapsed.inMilliseconds,
       startTime: startTime?.millisecondsSinceEpoch,
       endTime: DateTime.now().millisecondsSinceEpoch,
       distanceKm: distanceKm > 0 ? distanceKm : null,
       calories: calories > 0 ? calories : null,
       routeJson: routePoints.isNotEmpty ? jsonEncode(routePoints) : null,
     );
-    final id = await WorkoutDao.insert(w);
-    w.id = id;
+    try {
+      w.id = await WorkoutDao.insert(w);
+      _mgr.stopSession();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('运动记录未保存，已暂停。请再次点击结束重试。')),
+        );
+      }
+      return;
+    } finally {
+      _saving = false;
+    }
 
     if (mounted) {
       Navigator.pushReplacement(
@@ -113,15 +141,15 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
         return Scaffold(
           appBar: AppBar(
             title: Text('${widget.workoutType} 实时追踪'),
-            backgroundColor: Colors.green,
+            backgroundColor: const Color(0xff102523),
             foregroundColor: Colors.white,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),
-              tooltip: isMySession ? '返回（运动在后台继续）' : '返回',
+              tooltip: isMySession ? '返回（保留本次运动）' : '返回',
               onPressed: () => Navigator.pop(context),
             ),
           ),
-          backgroundColor: Colors.grey.shade900,
+          backgroundColor: const Color(0xff102523),
           body: SafeArea(
             child: Column(
               children: [
@@ -156,79 +184,50 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
 
                 const SizedBox(height: 20),
 
-                // ── 大计时器 ──
-                Text(
-                  _fmtDuration(elapsed),
-                  style: const TextStyle(
-                      fontSize: 64,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                      fontFamily: 'monospace'),
-                ),
-                const SizedBox(height: 30),
-
-                // ── 四宫格数据 ──
                 Expanded(
-                  child: GridView.count(
-                    crossAxisCount: 2,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 16,
-                    childAspectRatio: 1.3,
-                    children: [
-                      _DataCard(
-                        label: '瞬时速度',
-                        value: (isMySession ? _mgr.currentSpeedKmh : 0.0)
-                            .toStringAsFixed(1),
-                        unit: 'km/h',
-                        color: Colors.blue,
-                        icon: Icons.speed,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                    child: Column(children: [
+                      const Text('运动时间', style: TextStyle(color: Colors.white70)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(_fmtDuration(elapsed), style: const TextStyle(
+                          fontSize: 64, fontWeight: FontWeight.bold,
+                          color: Colors.white, fontFamily: 'monospace',
+                        )),
                       ),
-                      _DataCard(
-                        label: '平均速度',
-                        value: (isMySession ? _mgr.avgSpeedKmh : 0.0)
-                            .toStringAsFixed(1),
-                        unit: 'km/h',
-                        color: Colors.orange,
-                        icon: Icons.trending_up,
-                      ),
-                      _DataCard(
-                        label: '距离',
-                        value:
-                            (isMySession ? _mgr.distanceKm : 0.0).toStringAsFixed(2),
-                        unit: 'km',
-                        color: Colors.green,
-                        icon: Icons.straighten,
-                      ),
-                      _DataCard(
-                        label: '卡路里',
-                        value: isMySession ? '${_mgr.caloriesBurned}' : '0',
-                        unit: 'kcal',
-                        color: Colors.red,
-                        icon: Icons.local_fire_department,
-                      ),
-                    ],
+                      const SizedBox(height: 20),
+                      LayoutBuilder(builder: (context, box) {
+                        final narrow = box.maxWidth < 280 ||
+                            MediaQuery.textScalerOf(context).scale(14) > 20;
+                        final columns = narrow ? 1 : box.maxWidth >= 650 ? 4 : 2;
+                        final width = (box.maxWidth - 12 * (columns - 1)) / columns;
+                        final cards = [
+                          _DataCard(label: '距离', unit: '公里', icon: Icons.route_outlined,
+                              color: const Color(0xff96e6c1),
+                              value: (isMySession ? _mgr.distanceKm : 0.0).toStringAsFixed(2)),
+                          _DataCard(label: '平均配速', unit: '分钟 / 公里', icon: Icons.timer_outlined,
+                              color: const Color(0xffffd794),
+                              value: isMySession ? _mgr.pace : '--:--'),
+                          _DataCard(label: '当前速度', unit: 'km/h', icon: Icons.speed,
+                              color: const Color(0xffb1d8ff),
+                              value: (isMySession ? _mgr.currentSpeedKmh : 0.0).toStringAsFixed(1)),
+                          _DataCard(label: '估算热量', unit: '千卡', icon: Icons.local_fire_department,
+                              color: const Color(0xffffbeaa),
+                              value: isMySession ? '${_mgr.caloriesBurned}' : '0'),
+                        ];
+                        return Wrap(spacing: 12, runSpacing: 12, children: [
+                          for (final card in cards) SizedBox(width: width, child: card),
+                        ]);
+                      }),
+                      const SizedBox(height: 16),
+                      Text(isMySession && _mgr.routePoints.isEmpty
+                          ? '等待 GPS 定位'
+                          : '最高速度  ${isMySession ? _mgr.maxSpeedKmh.toStringAsFixed(1) : '0.0'} km/h',
+                          style: const TextStyle(color: Colors.white70)),
+                    ]),
                   ),
                 ),
-
-                // ── 最大速度 ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.flash_on, color: Colors.amber, size: 20),
-                      const SizedBox(width: 4),
-                      Text(
-                        '最大速度  ${isMySession ? _mgr.maxSpeedKmh.toStringAsFixed(1) : '0.0'} km/h',
-                        style:
-                            const TextStyle(color: Colors.white70, fontSize: 14),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
                 // ── 控制按钮 ──
                 Padding(
                   padding: const EdgeInsets.only(bottom: 30),
@@ -332,7 +331,7 @@ class _DataCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(value, style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold))),
           Text(unit, style: TextStyle(color: Colors.white60, fontSize: 12)),
         ],
       ),

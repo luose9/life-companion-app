@@ -344,6 +344,9 @@ class DBProvider {
     // Add route_json column to workouts if missing
     final wInfo = await db.rawQuery("PRAGMA table_info('workouts')");
     final wCols = wInfo.map((e) => e['name'] as String).toList();
+    if (!wCols.contains('active_ms')) {
+      await db.execute("ALTER TABLE workouts ADD COLUMN active_ms INTEGER");
+    }
     if (!wCols.contains('route_json')) {
       await db.execute("ALTER TABLE workouts ADD COLUMN route_json TEXT");
     }

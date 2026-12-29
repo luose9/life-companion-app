@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/mood_dao.dart';
 import 'package:life_companion_app/models/mood.dart';
@@ -206,7 +207,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: selected ? Colors.teal.shade100 : Colors.grey.shade100,
+                        color: selected ? Theme.of(context).colorScheme.secondaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: selected ? Colors.teal : Colors.transparent, width: 1.5),
@@ -244,7 +245,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: selected ? Colors.indigo.shade100 : Colors.grey.shade100,
+                        color: selected ? Theme.of(context).colorScheme.secondaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: selected ? Colors.indigo : Colors.transparent, width: 1.5),
@@ -285,7 +286,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: sel ? Colors.blue.shade100 : Colors.grey.shade100,
+                        color: sel ? Theme.of(context).colorScheme.secondaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: sel ? Colors.blue : Colors.transparent, width: 1.5),
@@ -497,7 +498,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                           width: 70,
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           decoration: BoxDecoration(
-                            color: selected ? Colors.blue.shade100 : Colors.grey.shade100,
+                            color: selected ? Theme.of(context).colorScheme.secondaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: selected ? Colors.blue : Colors.transparent, width: 1.5),
@@ -527,7 +528,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
-                              color: sel ? Colors.blue.shade100 : Colors.grey.shade100,
+                              color: sel ? Theme.of(context).colorScheme.secondaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
                                 color: sel ? Colors.blue : Colors.transparent, width: 1.5),
@@ -704,18 +705,11 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
   // ── 记录列表 ──
   Widget _buildRecordList() {
     if (_moods.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.emoji_emotions_outlined, size: 48, color: Colors.grey.shade300),
-            const SizedBox(height: 8),
-            Text('还没有记录', style: TextStyle(color: Colors.grey.shade500)),
-            const SizedBox(height: 4),
-            Text('点击上方表情开始记录你的感受', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-          ],
-        ),
-      );
+      return FirstAction(
+                    Icons.spa_outlined, '现在是什么感受？',
+                    '可以点上方表情，也可以慢慢写下来。',
+                    label: '详细记录', onTap: _showDetailDialog,
+                  );
     }
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -724,7 +718,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
         final m = _moods[i];
         final isSelected = m.id != null && _selectedIds.contains(m.id);
         return Card(
-          color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+          color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
           child: InkWell(
             onLongPress: () {
               if (!_multiSelect && m.id != null) {
@@ -767,7 +761,7 @@ class _MoodPageState extends State<MoodPage> with SingleTickerProviderStateMixin
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                             decoration: BoxDecoration(
-                              color: Colors.blue.shade50,
+                              color: Theme.of(context).colorScheme.secondaryContainer,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text('强度 ${m.intensity}', style: TextStyle(fontSize: 10, color: Colors.blue.shade600)),

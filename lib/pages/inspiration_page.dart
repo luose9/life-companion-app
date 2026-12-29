@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/inspiration_dao.dart';
 import 'package:life_companion_app/models/inspiration.dart';
@@ -216,13 +217,11 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
               tabs: const [Tab(text: '全部'), Tab(text: '💡 灵感'), Tab(text: '📖 读书'), Tab(text: '🤔 思考')]),
           Expanded(
             child: _filtered.isEmpty
-                ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.lightbulb_outline, size: 48, color: Colors.grey.shade300),
-                    const SizedBox(height: 8),
-                    Text('还没有灵感记录', style: TextStyle(color: Colors.grey.shade500)),
-                    const SizedBox(height: 4),
-                    Text('灵感稍纵即逝，随时记录下来', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-                  ]))
+                ? FirstAction(
+                    Icons.lightbulb_outline, _searchQuery.isEmpty ? '捕捉一个念头' : '没有找到匹配的记录',
+                    '可以写一句话，之后再整理。',
+                    label: '记灵感', onTap: () => _addInspiration(),
+                  )
                 : ListView.builder(
                     padding: const EdgeInsets.all(8),
                     itemCount: _filtered.length,
@@ -231,7 +230,7 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
                       final typeLabel = Inspiration.typeLabels[item.recordType] ?? '';
                       final isSelected = item.id != null && _selectedIds.contains(item.id);
                       Widget card = Card(
-                        color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+                        color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
                         child: InkWell(
                           onLongPress: () {
                             if (!_multiSelect && item.id != null) {
@@ -267,7 +266,7 @@ class _InspirationPageState extends State<InspirationPage> with SingleTickerProv
                                   Wrap(spacing: 4, children: item.tags!.split(',').map((t) =>
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)),
+                                      decoration: BoxDecoration(color: Theme.of(context).colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(8)),
                                       child: Text(t.trim(), style: TextStyle(fontSize: 10, color: Colors.blue.shade600)),
                                     ),
                                   ).toList()),

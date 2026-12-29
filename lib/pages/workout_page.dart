@@ -1,10 +1,11 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/workout_dao.dart';
 import 'package:life_companion_app/models/workout.dart';
 import 'package:life_companion_app/widgets/charts.dart';
 import 'package:life_companion_app/pages/live_tracking_page.dart';
 import 'package:life_companion_app/pages/workout_result_page.dart';
-import 'package:life_companion_app/services/session_manager.dart';
+import 'package:life_companion_app/services/activity_sessions.dart';
 import 'package:life_companion_app/main.dart';
 
 const List<String> _kWorkoutTypes = ['跑步', '步行', '骑行', '游泳', '健身', '其他'];
@@ -298,6 +299,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
                   endTime: endDt?.millisecondsSinceEpoch,
                   distanceKm: existing?.distanceKm,
                   steps: existing?.steps,
+                  routeJson: existing?.routeJson,
+                  activeMs: existing?.startTime == startDt?.millisecondsSinceEpoch &&
+                          existing?.endTime == endDt?.millisecondsSinceEpoch
+                      ? existing?.activeMs : null,
                   calories: existing?.calories,
                   note: noteCtl.text.trim().isEmpty ? null : noteCtl.text.trim(),
                   bodyFeeling: bodyFeeling,
@@ -492,20 +497,18 @@ class _WorkoutPageState extends State<WorkoutPage> {
           // ── 列表 ──
           Expanded(
             child: _workouts.isEmpty
-                ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.self_improvement, size: 48, color: Colors.grey.shade300),
-                    const SizedBox(height: 8),
-                    Text('还没有运动记录', style: TextStyle(color: Colors.grey.shade500)),
-                    const SizedBox(height: 4),
-                    Text('运动不是任务，是和身体的一次对话', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-                  ]))
+                ? FirstAction(
+                    Icons.directions_run_rounded, '今天想怎么动一动？',
+                    '散步和跑步都可以，按自己的节奏来。',
+                    label: '开始运动', onTap: _startLiveTracking,
+                  )
                 : ListView.builder(
                     itemCount: _workouts.length,
                     itemBuilder: (ctx, i) {
                       final w = _workouts[i];
                       final isSelected = w.id != null && _selectedIds.contains(w.id);
                       Widget card = Card(
-                        color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+                        color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
                         child: InkWell(
                           onLongPress: () {
                             if (!_multiSelect && w.id != null) {

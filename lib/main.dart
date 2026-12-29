@@ -1,3 +1,5 @@
+import 'services/media_cache.dart';
+import 'widgets/companion_theme.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data/db_provider.dart';
 import 'pages/goals_page.dart';
+import 'pages/today_page.dart';
 import 'pages/hobby_page.dart';
 import 'pages/mood_page.dart';
 import 'pages/schedule_page.dart';
@@ -73,47 +76,8 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Life Companion',
-      theme: ThemeData(primarySwatch: Colors.blue),
-      darkTheme: ThemeData.dark().copyWith(
-        colorScheme: ColorScheme.dark(
-          primary: Colors.blue.shade300,
-          secondary: Colors.blue.shade200,
-        ),
-        // ── Chip（ChoiceChip / FilterChip）深色模式修复 ──
-        // 默认未选中背景几乎透明，与对话框背景无法区分；这里给显式灰底+边框
-        chipTheme: ChipThemeData(
-          backgroundColor: const Color(0xFF3D3D3D),
-          selectedColor: Colors.blue.shade700,
-          disabledColor: const Color(0xFF2A2A2A),
-          labelStyle: const TextStyle(color: Colors.white),
-          secondaryLabelStyle: const TextStyle(color: Colors.white),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          side: const BorderSide(color: Color(0xFF5A5A5A)),
-          showCheckmark: false,
-          checkmarkColor: Colors.white,
-          brightness: Brightness.dark,
-        ),
-        // ── 输入框深色修复：边框默认几乎不可见 ──
-        inputDecorationTheme: InputDecorationTheme(
-          border: const OutlineInputBorder(),
-          enabledBorder: OutlineInputBorder(
-            borderSide: BorderSide(color: Colors.grey.shade600),
-          ),
-          labelStyle: TextStyle(color: Colors.grey.shade400),
-          hintStyle: TextStyle(color: Colors.grey.shade600),
-        ),
-        // ── ElevatedButton 深色模式：白字蓝底 ──
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            foregroundColor: Colors.white,
-            backgroundColor: Colors.blue.shade700,
-          ),
-        ),
-        // ── 卡片 / 对话框背景稍亮于页面背景，层次分明 ──
-        cardTheme: const CardThemeData(color: Color(0xFF2E2E2E)),
-        dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF2C2C2C)),
-        dividerColor: const Color(0xFF444444),
-      ),
+      theme: companionTheme(Brightness.light),
+      darkTheme: companionTheme(Brightness.dark),
       themeMode: _themeMode,
       builder: (context, child) {
         final mediaQuery = MediaQuery.of(context);
@@ -150,11 +114,13 @@ class _HomeScreenState extends State<HomeScreen> {
   late int _selectedIndex;
   String _userName = '用户';
   String? _avatarPath;
-  List<int> _bottomNavModules = [0, 2, 3, 5, 10]; // 默认底部导航模块
+  List<int> _bottomNavModules = [_today, 3, 2, 5, 0]; // 默认底部导航模块
   bool _vacationMode = false;
+  int _settingsRevision = 0;
 
   static const _navPrefsKey = 'bottom_nav_modules';
 
+  static const _today = 13;
   static const _modules = <_ModuleInfo>[
     _ModuleInfo('目标', Icons.flag, GoalsPage()),
     _ModuleInfo('爱好', Icons.palette, HobbyPage()),
@@ -169,6 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _ModuleInfo('感恩', Icons.wb_sunny_outlined, GratitudePage()),
     _ModuleInfo('里程碑', Icons.timeline, MilestonePage()),
     _ModuleInfo('统计', Icons.bar_chart, StatsPage()),
+    _ModuleInfo('今天', Icons.wb_sunny_outlined, TodayPage()),
   ];
 
   @override
@@ -177,6 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _selectedIndex = _bottomNavModules.first;
     _loadProfile();
     _loadNavConfig();
+    MediaCache.maintain();
     _loadVacation();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final first = await PrivacyService.isFirstLaunch();
@@ -200,10 +168,6 @@ class _HomeScreenState extends State<HomeScreen> {
             list.every((i) => i >= 0 && i < _modules.length)) {
           if (mounted) setState(() {
             _bottomNavModules = list;
-            // 确保初始选中页是导航栏的第一个模块
-            if (!_bottomNavModules.contains(_selectedIndex)) {
-              _selectedIndex = _bottomNavModules.first;
-            }
           });
         }
       } catch (_) {}
@@ -259,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         return CheckboxListTile(
                           value: checked,
                           title: Row(children: [
-                            Icon(m.icon, size: 20, color: checked ? Colors.blue : Colors.grey),
+                            Icon(m.icon, size: 20, color: checked ? Theme.of(context).colorScheme.primary : Colors.grey),
                             const SizedBox(width: 8),
                             Text(m.label),
                           ]),
@@ -308,6 +272,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 临时显示未固定的页面，保留用户保存的导航顺序。
+    final visible = [..._bottomNavModules];
+    if (!visible.contains(_selectedIndex)) {
+      if (visible.length == 5) visible.removeLast();
+      visible.add(_selectedIndex);
+    }
     final size = MediaQuery.of(context).size;
     // 宽度 ≥ 600 视为平板；横屏时启用侧边导航
     final isTablet = size.width >= 600;
@@ -348,19 +318,29 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           )
-        : _modules[_selectedIndex].page;
+        : _selectedIndex == _today
+            ? TodayPage(onOpen: _onItemTapped, settingsRevision: _settingsRevision)
+            : _modules[_selectedIndex].page;
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && globalCancelMultiSelect != null) {
           globalCancelMultiSelect!();
+        } else if (!didPop && _selectedIndex != _today) {
+          _onItemTapped(_today);
         }
       },
       child: Scaffold(
         appBar: AppBar(
           title: Text(_modules[_selectedIndex].label),
           actions: [
+            if (_selectedIndex != _today)
+              IconButton(
+                tooltip: '回到今天',
+                onPressed: () => _onItemTapped(_today),
+                icon: const Icon(Icons.home_outlined),
+              ),
             GestureDetector(
               onTap: () async {
                 await Navigator.push(
@@ -369,13 +349,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
                 _loadProfile();
                 _loadVacation();
+                if (mounted) setState(() => _settingsRevision++);
                 widget.onSettingsChanged?.call();
               },
               child: Padding(
                 padding: const EdgeInsets.only(right: 14),
                 child: CircleAvatar(
                   radius: 16,
-                  backgroundColor: Colors.blue.shade200,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   backgroundImage: _avatarPath != null
                       ? FileImage(File(_avatarPath!))
                       : null,
@@ -404,7 +385,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Row(children: [
                     CircleAvatar(
                       radius: 20,
-                      backgroundColor: Colors.blue.shade200,
+                      backgroundColor: Theme.of(context).colorScheme.primary,
                       backgroundImage: _avatarPath != null
                           ? FileImage(File(_avatarPath!))
                           : null,
@@ -419,41 +400,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           : null,
                     ),
                     const SizedBox(width: 12),
-                    Text(_userName,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold)),
+                    Expanded(child: Text(_userName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
                   ]),
                 ),
                 const Divider(),
                 Expanded(
-                  child: ListView.builder(
-                    itemCount: _modules.length,
-                    itemBuilder: (ctx, i) {
-                      final m = _modules[i];
-                      final selected = _selectedIndex == i;
-                      final defaultColor =
-                          Theme.of(ctx).textTheme.bodyLarge?.color ??
-                              Colors.white70;
-                      return ListTile(
-                        leading: Icon(m.icon,
-                            color: selected
-                                ? Colors.blue
-                                : defaultColor.withOpacity(0.6)),
-                        title: Text(m.label,
-                            style: TextStyle(
-                                fontWeight: selected
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color:
-                                    selected ? Colors.blue : defaultColor)),
-                        selected: selected,
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _onItemTapped(i);
-                        },
-                      );
-                    },
-                  ),
+                  child: _ModuleDirectory(selected: _selectedIndex, onOpen: _onItemTapped),
                 ),
                 const Divider(),
                 ListTile(
@@ -477,15 +430,21 @@ class _HomeScreenState extends State<HomeScreen> {
                           .bodyLarge
                           ?.color
                           ?.withOpacity(0.5)),
-                  title: const Text('清理缓存'),
+                  title: const Text('清理图片缓存'),
+                  subtitle: const Text('保留原图、记录和最近一天的分享图'),
                   dense: true,
                   onTap: () async {
                     Navigator.pop(context);
                     PaintingBinding.instance.imageCache.clear();
                     PaintingBinding.instance.imageCache.clearLiveImages();
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('缓存已清理')),
+                    try {
+                      final bytes = await MediaCache.trim(clear: true);
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('已清理图片缓存，释放 ${(bytes / 1048576).toStringAsFixed(2)} MB')),
+                      );
+                    } catch (_) {
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('已清理内存，磁盘缓存暂时无法读取')),
                       );
                     }
                   },
@@ -500,15 +459,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ? Row(
                 children: [
                   NavigationRail(
-                    selectedIndex: _bottomNavIndex,
+                    selectedIndex: visible.indexOf(_selectedIndex),
                     onDestinationSelected: (i) =>
-                        _onItemTapped(_bottomNavModules[i]),
+                        _onItemTapped(visible[i]),
                     extended: railExtended,
                     labelType: railExtended
                         ? NavigationRailLabelType.none
                         : NavigationRailLabelType.all,
                     leading: const SizedBox(height: 4),
-                    destinations: _bottomNavModules.map((i) {
+                    destinations: visible.map((i) {
                       final m = _modules[i];
                       return NavigationRailDestination(
                         icon: Icon(m.icon),
@@ -524,27 +483,18 @@ class _HomeScreenState extends State<HomeScreen> {
         // ── 平板横屏不显示底部导航栏 ──
         bottomNavigationBar: useNavRail
             ? null
-            : BottomNavigationBar(
-                items: _bottomNavModules.map((i) {
-                  final m = _modules[i];
-                  return BottomNavigationBarItem(
-                      icon: Icon(m.icon), label: m.label);
-                }).toList(),
-                currentIndex: _bottomNavIndex,
-                selectedItemColor: Colors.blue,
-                unselectedItemColor: Colors.grey,
-                type: BottomNavigationBarType.fixed,
-                onTap: (i) {
-                  _onItemTapped(_bottomNavModules[i]);
-                },
+            : NavigationBar(
+                destinations: [
+                  for (final id in visible)
+                    NavigationDestination(
+                      icon: Icon(_modules[id].icon), label: _modules[id].label,
+                    ),
+                ],
+                selectedIndex: visible.indexOf(_selectedIndex),
+                onDestinationSelected: (i) => _onItemTapped(visible[i]),
               ),
       ),
     );
-  }
-
-  int get _bottomNavIndex {
-    final idx = _bottomNavModules.indexOf(_selectedIndex);
-    return idx >= 0 ? idx : 0;
   }
 }
 
@@ -553,4 +503,71 @@ class _ModuleInfo {
   final IconData icon;
   final Widget page;
   const _ModuleInfo(this.label, this.icon, this.page);
+}
+
+
+class _ModuleDirectory extends StatefulWidget {
+  const _ModuleDirectory({required this.selected, required this.onOpen});
+  final int selected;
+  final ValueChanged<int> onOpen;
+
+  @override
+  State<_ModuleDirectory> createState() => _ModuleDirectoryState();
+}
+
+class _ModuleDirectoryState extends State<_ModuleDirectory> {
+  String query = '';
+  static const groups = {
+    '日常安排': [13, 3, 0, 4],
+    '身心照顾': [2, 5, 7, 10],
+    '兴趣与关系': [1, 6, 8],
+    '记录与回顾': [9, 11, 12],
+  };
+  static const keywords = [
+    '专注 计划 任务', '作品 兴趣', '情绪 感受', '提醒 待办', '预算 收支 账单',
+    '跑步 散步 健身', '电影 音乐 读书', '睡眠 饮食 健康', '联系人 朋友',
+    '随想 笔记', '小确幸', '纪念日', '图表 数据', '首页 七天 回顾',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    const modules = _HomeScreenState._modules;
+    final matches = <int>{
+      for (var i = 0; i < modules.length; i++)
+        if ('${modules[i].label} ${keywords[i]}'.contains(query)) i,
+    };
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      children: [
+        TextField(
+          decoration: const InputDecoration(
+            hintText: '找功能，如跑步、睡眠', prefixIcon: Icon(Icons.search),
+          ),
+          onChanged: (s) => setState(() => query = s.trim()),
+        ),
+        if (matches.isEmpty)
+          const Padding(padding: EdgeInsets.all(18), child: Text('试试更短的关键词')),
+        for (final group in groups.entries)
+          if (group.value.any(matches.contains)) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 18, 12, 6),
+              child: Text(group.key, style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+              )),
+            ),
+            for (final id in group.value.where(matches.contains))
+              ListTile(
+                selected: widget.selected == id,
+                leading: Icon(modules[id].icon),
+                title: Text(modules[id].label),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onOpen(id);
+                },
+              ),
+          ],
+      ],
+    );
+  }
 }

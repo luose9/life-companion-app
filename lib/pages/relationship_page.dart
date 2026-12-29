@@ -1,3 +1,4 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/person_dao.dart';
 import 'package:life_companion_app/models/person.dart';
@@ -220,13 +221,11 @@ class _RelationshipPageState extends State<RelationshipPage> {
             ),
           Expanded(
             child: _persons.isEmpty
-          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.people_outline, size: 48, color: Colors.grey.shade300),
-              const SizedBox(height: 8),
-              Text('还没有添加重要的人', style: TextStyle(color: Colors.grey.shade500)),
-              const SizedBox(height: 4),
-              Text('记住那些重要的人和美好的时光', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-            ]))
+          ? FirstAction(
+                    Icons.people_outline, '想起了谁？',
+                    '记下关心的人和你们的共同经历。',
+                    label: '添加联系人', onTap: _addPerson,
+                  )
           : ListView.builder(
               padding: const EdgeInsets.all(8),
               itemCount: _persons.length,
@@ -236,7 +235,7 @@ class _RelationshipPageState extends State<RelationshipPage> {
                 final relLabel = Person.relationshipLabels[p.relationship] ?? p.relationship ?? '';
                 final isSelected = p.id != null && _selectedIds.contains(p.id);
                 return Card(
-                  color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+                  color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
                   child: InkWell(
                     onLongPress: () {
                       if (!_multiSelect && p.id != null) {

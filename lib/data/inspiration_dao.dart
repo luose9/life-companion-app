@@ -2,6 +2,15 @@ import 'package:life_companion_app/data/db_provider.dart';
 import 'package:life_companion_app/models/inspiration.dart';
 
 class InspirationDao {
+  static Future<Inspiration?> latestBetween(int start, int end) async {
+    final db = await DBProvider.db.database;
+    final rows = await db.query('inspirations',
+        where: 'timestamp >= ? AND timestamp < ? AND record_type = ?',
+        whereArgs: [start, end, 'thought'],
+        orderBy: 'timestamp DESC', limit: 1);
+    return rows.isEmpty ? null : Inspiration.fromMap(rows.first);
+  }
+
   static Future<int> insert(Inspiration i) =>
       DBProvider.db.insert('inspirations', i.toMap());
 

@@ -1,10 +1,11 @@
+import '../widgets/first_action.dart';
 import 'package:flutter/material.dart';
 import 'package:life_companion_app/data/schedule_dao.dart';
 import 'package:life_companion_app/models/schedule.dart';
 import 'package:life_companion_app/services/notification_service.dart';
 import 'package:life_companion_app/main.dart';
 
-const int _kScheduleNotifyOffset = 10000;
+import '../services/schedule_alerts.dart';
 
 class SchedulePage extends StatefulWidget {
   const SchedulePage({super.key});
@@ -40,44 +41,6 @@ class _SchedulePageState extends State<SchedulePage> {
   // ── 任务数量检查 ──
   int get _todayImportantCount => _today.where((s) => s.priority == 'important' && s.status != 'done').length;
   int get _todayNormalCount => _today.where((s) => s.priority == 'normal' && s.status != 'done').length;
-
-  // ── 调度通知 ──
-  Future<void> _scheduleNotify(Schedule s) async {
-    if (s.id == null || s.startTime == null) return;
-    try {
-      final nId = _kScheduleNotifyOffset + s.id!;
-      final nIdEarly = _kScheduleNotifyOffset + 50000 + s.id!;
-      await NotificationService.instance.cancel(nId);
-      await NotificationService.instance.cancel(nIdEarly);
-      final startAt = DateTime.fromMillisecondsSinceEpoch(s.startTime!);
-      final vibOn = s.vibrate != 2;
-      final rule = s.repeatRule;
-      // 始终在开始时间发送通知
-      if (rule == null || rule == 'none') {
-        await NotificationService.instance.scheduleNotification(nId, '📋 ${s.title}', '这个任务该开始了，慢慢来 ☀️', startAt, soundPath: s.soundPath, enableVibration: vibOn);
-      } else {
-        await NotificationService.instance.scheduleRecurring(nId, '📋 ${s.title}', '这个任务该开始了，慢慢来 ☀️', startAt, rule, soundPath: s.soundPath, enableVibration: vibOn);
-      }
-      // 提前提醒
-      final remind = s.remindMinutes ?? 0;
-      if (remind > 0) {
-        final earlyAt = startAt.subtract(Duration(minutes: remind));
-        if (rule == null || rule == 'none') {
-          await NotificationService.instance.scheduleNotification(nIdEarly, '⏰ 还有${remind}分钟', s.title, earlyAt, soundPath: s.soundPath, enableVibration: vibOn);
-        } else {
-          await NotificationService.instance.scheduleRecurring(nIdEarly, '⏰ 还有${remind}分钟', s.title, earlyAt, rule, soundPath: s.soundPath, enableVibration: vibOn);
-        }
-      }
-    } catch (e) {
-      debugPrint('_scheduleNotify error: $e');
-    }
-  }
-
-  Future<void> _cancelNotify(Schedule s) async {
-    if (s.id == null) return;
-    await NotificationService.instance.cancel(_kScheduleNotifyOffset + s.id!);
-    await NotificationService.instance.cancel(_kScheduleNotifyOffset + 50000 + s.id!);
-  }
 
   // ── 新增/编辑 ──
   Future<void> _showDialog({Schedule? existing}) async {
@@ -378,7 +341,7 @@ class _SchedulePageState extends State<SchedulePage> {
                   }
                   // 通知调度放在最后，不阻塞UI
                   try {
-                    await _scheduleNotify(s);
+                    await ScheduleAlerts.schedule(s);
                   } catch (e) {
                     debugPrint('通知调度失败: $e');
                   }
@@ -394,6 +357,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
   // ── 标记完成 ──
   Future<void> _markDone(Schedule s) async {
+    if (!ScheduleAlerts.recurring(s)) await ScheduleAlerts.cancel(s);
     s.status = 'done';
     await ScheduleDao.updateSchedule(s);
     if (mounted) {
@@ -406,8 +370,13 @@ class _SchedulePageState extends State<SchedulePage> {
 
   // ── 推迟到明天 ──
   Future<void> _postpone(Schedule s) async {
+    if (s.startTime == null) return;
     await ScheduleDao.postponeToTomorrow(s);
-    await _cancelNotify(s);
+    if (ScheduleAlerts.recurring(s)) {
+      await ScheduleAlerts.schedule(s);
+    } else {
+      await ScheduleAlerts.cancel(s);
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('已移到明天，不着急 🌿'), duration: Duration(seconds: 2)),
@@ -418,7 +387,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
   // ── 删除 ──
   Future<void> _deleteSchedule(Schedule s) async {
-    await _cancelNotify(s);
+    await ScheduleAlerts.cancel(s);
     if (s.id != null) await ScheduleDao.deleteSchedule(s.id!);
     // 同步删除内存列表，避免 Dismissible 后 rebuild 找不到
     if (s.id != null) {
@@ -449,8 +418,8 @@ class _SchedulePageState extends State<SchedulePage> {
     );
     if (confirm != true) return;
     for (final id in _selectedIds.toList()) {
-      await NotificationService.instance.cancel(_kScheduleNotifyOffset + id);
-      await NotificationService.instance.cancel(_kScheduleNotifyOffset + 50000 + id);
+      await NotificationService.instance.cancel(ScheduleAlerts.offset + id);
+      await NotificationService.instance.cancel(ScheduleAlerts.offset + 50000 + id);
       await ScheduleDao.deleteSchedule(id);
     }
     _selectedIds.clear();
@@ -577,12 +546,12 @@ class _SchedulePageState extends State<SchedulePage> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
+                  color: Theme.of(context).colorScheme.secondaryContainer,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   _getEnergyTip(),
-                  style: TextStyle(fontSize: 12, color: Colors.blue.shade700),
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSecondaryContainer),
                 ),
               ),
             ),
@@ -590,18 +559,10 @@ class _SchedulePageState extends State<SchedulePage> {
           // ── 任务列表 ──
           Expanded(
             child: displayList.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.event_available, size: 48, color: Colors.grey.shade300),
-                        const SizedBox(height: 8),
-                        Text(_isToday(_viewDate) ? '今天还没有安排' : '这天没有任务',
-                            style: TextStyle(color: Colors.grey.shade500)),
-                        const SizedBox(height: 4),
-                        Text('点击右下角 + 添加', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-                      ],
-                    ),
+                ? FirstAction(
+                    Icons.event_available_outlined, _showAll ? '还没有日程' : '这一天还有留白',
+                    '可以留给休息，也可以安排一件小事。',
+                    label: '添加日程', onTap: () => _showDialog(),
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -637,7 +598,7 @@ class _SchedulePageState extends State<SchedulePage> {
     final isSelected = s.id != null && _selectedIds.contains(s.id);
 
     Widget card = Card(
-        color: _multiSelect && isSelected ? Colors.blue.shade50 : (isDone ? Colors.grey.shade50 : null),
+        color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : (isDone ? Theme.of(context).colorScheme.surfaceContainerLow : null),
         child: InkWell(
           onLongPress: () {
             if (!_multiSelect && s.id != null) {
@@ -721,7 +682,7 @@ class _SchedulePageState extends State<SchedulePage> {
                     },
                     itemBuilder: (_) => [
                       const PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_outlined, size: 16), SizedBox(width: 8), Text('编辑')])),
-                      const PopupMenuItem(value: 'postpone', child: Row(children: [Icon(Icons.arrow_forward, size: 16), SizedBox(width: 8), Text('推迟到明天')])),
+                      PopupMenuItem(value: 'postpone', child: Row(children: [Icon(Icons.arrow_forward, size: 16), SizedBox(width: 8), Text(ScheduleAlerts.recurring(s) ? '移到明天' : '移到明天 · 不提醒')])),
                       const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.close, size: 16, color: Colors.grey), SizedBox(width: 8), Text('删除')])),
                     ],
                   ),
@@ -785,7 +746,7 @@ class _EnergyChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: sel ? Colors.blue.shade50 : Colors.grey.shade100,
+          color: sel ? Theme.of(context).colorScheme.secondaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: sel ? Colors.blue : Colors.transparent),
         ),

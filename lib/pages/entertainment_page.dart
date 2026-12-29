@@ -1,5 +1,7 @@
+import '../widgets/first_action.dart';
 import 'dart:async';
 import 'dart:io';
+import '../services/media_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -779,14 +781,11 @@ class _EntertainmentPageState extends State<EntertainmentPage> {
           // ── 列表 ─────────────────────────────────────────
           Expanded(
             child: _filtered.isEmpty
-                ? Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.movie_filter_outlined, size: 48, color: Colors.grey.shade300),
-                      const SizedBox(height: 8),
-                      Text('还没有娱乐记录', style: TextStyle(color: Colors.grey.shade500)),
-                      const SizedBox(height: 4),
-                      Text('每一次体验都值得被珍藏', style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-                    ]))
+                ? FirstAction(
+                    Icons.movie_filter_outlined, '这里还没有作品',
+                    '收藏想看的电影、想读的书或喜欢的音乐。',
+                    label: '收藏作品', onTap: () => _showDialog(),
+                  )
                 : ListView.builder(
                     itemCount: _filtered.length,
                     itemBuilder: (ctx, i) {
@@ -818,7 +817,7 @@ class _EntertainmentPageState extends State<EntertainmentPage> {
                           });
                         },
                         child: Card(
-                          color: _multiSelect && isSelected ? Colors.blue.shade50 : null,
+                          color: _multiSelect && isSelected ? Theme.of(context).colorScheme.secondaryContainer : null,
                           clipBehavior: Clip.antiAlias,
                           margin: const EdgeInsets.symmetric(vertical: 4),
                           child: Column(
@@ -1111,8 +1110,10 @@ class _CoverImageState extends State<_CoverImage> {
   }
 
   Future<void> _load() async {
+    final url = widget.url;
     try {
       final dir = await getTemporaryDirectory();
+      if (!mounted || url != widget.url) return;
       final name = 'cover_${widget.url.hashCode.abs().toRadixString(36)}.img';
       final f = File('${dir.path}/$name');
 
@@ -1136,14 +1137,17 @@ class _CoverImageState extends State<_CoverImage> {
           .get(Uri.parse(widget.url), headers: headers)
           .timeout(const Duration(seconds: 12));
 
+      if (!mounted || url != widget.url) return;
       if (resp.statusCode == 200 && resp.bodyBytes.length > 100) {
         await f.writeAsBytes(resp.bodyBytes);
+        MediaCache.maintain();
+        if (!mounted || url != widget.url) return;
         if (mounted) setState(() => _file = f);
       } else {
-        if (mounted) setState(() => _failed = true);
+        if (mounted && widget.url == url) setState(() => _failed = true);
       }
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && widget.url == url) setState(() => _failed = true);
     }
   }
 
@@ -1152,6 +1156,8 @@ class _CoverImageState extends State<_CoverImage> {
     if (_file != null) {
       return Image.file(
         _file!,
+        cacheWidth: widget.width != null && widget.width!.isFinite && widget.width! > 0
+            ? (widget.width! * MediaQuery.devicePixelRatioOf(context)).ceil() : null,
         width: widget.width,
         height: widget.height,
         fit: widget.fit,
